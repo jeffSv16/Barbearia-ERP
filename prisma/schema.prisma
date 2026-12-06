@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  BARBER
+  RECEPTION
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  DONE
+  CANCELED
+  NO_SHOW
+}
+
+enum CashMovementType {
+  IN
+  OUT
+}
+
+model Barbearia {
+  id        String   @id @default(cuid())
+  nome      String
+  slug      String   @unique
+  telefone  String?
+  endereco  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  profissionais Profissional[]
+  servicos      Servico[]
+  clientes      Cliente[]
+  agendamentos  Agendamento[]
+  caixas        Caixa[]
+  sessions      Session[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  barbeariaId  String
+  nome         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(OWNER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  barbearia Barbearia @relation(fields: [barbeariaId], references: [id], onDelete: Cascade)
+  sessions  Session[]
+
+  @@index([barbeariaId])
+}
+
+model Session {
+  id          String   @id @default(cuid())
+  token       String   @unique
+  userId      String
+  barbeariaId String
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  barbearia Barbearia @relation(fields: [barbeariaId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([barbeariaId])
+}
+
+model Profissional {
+  id          String  @id @default(cuid())
+  barbeariaId String
+  nome        String
+  especialidade String?
+  ativo       Boolean @default(true)
+  cor         String  @default("#d8c3a5")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  barbearia    Barbearia     @relation(fields: [barbeariaId], references: [id], onDelete: Cascade)
+  agendamentos Agendamento[]
+
+  @@index([barbeariaId])
+}
+
+model Servico {
+  id          String  @id @default(cuid())
+  barbeariaId String
+  nome        String
+  descricao   String?
+  duracaoMin  Int
+  precoCentavos Int
+  ativo       Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  barbearia    Barbearia     @relation(fields: [barbeariaId], references: [id], onDelete: Cascade)
+  agendamentos Agendamento[]
+
+  @@index([barbeariaId])
+}
+
+model Cliente {
+  id          String   @id @default(cuid())
+  barbeariaId String
+  nome        String
+  telefone    String
+  aniversario String?
+  observacoes String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  barbearia    Barbearia     @relation(fields: [barbeariaId], references: [id], onDelete: Cascade)
+  agendamentos Agendamento[]
+
+  @@unique([barbeariaId, telefone])
+  @@index([barbeariaId])
+}
+
+model Agendamento {
+  id             String            @id @default(cuid())
+  barbeariaId    String
+  clienteId      String
+  profissionalId String
+  servicoId      String
+  inicio         DateTime
+  fim            DateTime
+  status         AppointmentStatus @default(SCHEDULED)
+  sinalCentavos  Int               @default(0)
+  observacoes    String?
+  origem         String            @default("erp")
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  barbearia    Barbearia    @relation(fields: [barbeariaId], references: [id], onDelete: Cascade)
+  cliente      Cliente      @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  profissional Profissional @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
+  servico      Servico      @relation(fields: [servicoId], references: [id], onDelete: Cascade)
+
+  @@index([barbeariaId, inicio])
+  @@index([profissionalId, inicio])
+}
+
+model Caixa {
+  id          String    @id @default(cuid())
+  barbeariaId String
+  abertoEm    DateTime  @default(now())
+  fechadoEm   DateTime?
+  aberturaCentavos Int   @default(0)
+  observacoes String?
+
+  barbearia    Barbearia      @relation(fields: [barbeariaId], references: [id], onDelete: Cascade)
+  movimentacoes Movimentacao[]
+
+  @@index([barbeariaId])
+}
+
+model Movimentacao {
+  id            String           @id @default(cuid())
+  caixaId       String
+  tipo          CashMovementType
+  valorCentavos Int
+  metodo        String
+  descricao     String
+  createdAt     DateTime         @default(now())
+
+  caixa Caixa @relation(fields: [caixaId], references: [id], onDelete: Cascade)
+
+  @@index([caixaId])
+}
