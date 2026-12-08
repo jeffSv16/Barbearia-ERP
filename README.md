@@ -2,16 +2,9 @@
 
 Sistema de gestão pra barbearia: agenda do dia, clientes com WhatsApp, equipe, serviços e caixa.
 
-Os dados rodam localmente no navegador (demo persistida). O schema Prisma na pasta `prisma/` fica pra quando ligarmos o backend de verdade.
+Os dados ficam no navegador (demo persistida). O schema Prisma em `prisma/` fica pra quando ligarmos o backend.
 
-## Stack
-
-- React 19 + Vite + TypeScript
-- React Router
-- Tailwind CSS 4
-- Lucide Icons
-
-## Rodar
+## Rodar local
 
 ```bash
 npm install
@@ -20,27 +13,16 @@ npm run dev
 
 Abra [http://127.0.0.1:3000](http://127.0.0.1:3000).
 
-## O que já funciona
+## O que funciona
 
-- **Painel** — resumo do dia e atalhos
-- **Agenda** — horários, confirmação, WhatsApp, concluir e receber no caixa
+- **Painel** — resumo do dia
+- **Agenda** — marcar, confirmar, WhatsApp, conflito de horário, concluir e receber
 - **Clientes** — ficha, preferência de corte, histórico
-- **Profissionais** — equipe, cor na agenda, ritmo do dia
+- **Profissionais** — equipe e ritmo do dia
 - **Serviços** — catálogo com duração e preço
 - **Caixa** — abrir, lançar, fechar
 
-## Estrutura
+## Produção
 
-```text
-src/
-  app/           # App + router
-  layouts/       # AdminLayout
-  components/    # layout + UI
-  config/        # navegação e app
-  data/          # seed da demo
-  lib/           # dinheiro, datas, WhatsApp
-  pages/         # módulos
-  store/         # estado local
-  types/         # domínio
-prisma/          # schema futuro (ainda não ligado)
-```
+- Vercel: `npx vercel --prod` (raiz `/`)
+- GitHub Pages: push na `main` dispara o workflow (URL `/Barbearia-ERP/`)

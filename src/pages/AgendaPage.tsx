@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { MessageCircle, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, Plus } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
 import { useErp } from "@/store/ErpStore";
+import { useToast } from "@/components/ui/Toast";
 import {
   combineDateAndTime,
   formatDayLabel,
@@ -25,14 +26,22 @@ import {
   type Movimentacao,
 } from "@/types/domain";
 
+function shiftDay(date: string, days: number): string {
+  const d = new Date(`${date}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return toDateInputValue(d);
+}
+
 export function AgendaPage() {
   const {
     state,
     createAgendamento,
     updateAgendamentoStatus,
     concluirEReceber,
+    upsertCliente,
     caixaAberto,
   } = useErp();
+  const toast = useToast();
 
   const [day, setDay] = useState(toDateInputValue(new Date()));
   const [profissionalFiltro, setProfissionalFiltro] = useState("todos");
@@ -40,6 +49,8 @@ export function AgendaPage() {
   const [receiveId, setReceiveId] = useState<string | null>(null);
   const [metodo, setMetodo] = useState<Movimentacao["metodo"]>("pix");
   const [formError, setFormError] = useState("");
+  const [novoCliente, setNovoCliente] = useState(false);
+  const [clienteRapido, setClienteRapido] = useState({ nome: "", telefone: "" });
 
   const [form, setForm] = useState({
     clienteId: "",
@@ -70,29 +81,56 @@ export function AgendaPage() {
     };
   }
 
+  function openCreate() {
+    setForm({
+      clienteId: "",
+      profissionalId: ativos[0]?.id || "",
+      servicoId: state.servicos.find((s) => s.ativo)?.id || "",
+      time: toTimeInputValue(new Date()),
+      observacoes: "",
+    });
+    setNovoCliente(false);
+    setClienteRapido({ nome: "", telefone: "" });
+    setFormError("");
+    setOpenNew(true);
+  }
+
   function submitNovo() {
     setFormError("");
-    if (!form.clienteId || !form.profissionalId || !form.servicoId) {
-      setFormError("Escolha cliente, barbeiro e serviço.");
-      return;
+    let clienteId = form.clienteId;
+
+    if (novoCliente) {
+      const created = upsertCliente({
+        nome: clienteRapido.nome,
+        telefone: clienteRapido.telefone,
+        aniversario: "",
+        preferencias: "",
+        observacoes: "",
+      });
+      if (!created.ok) {
+        setFormError(created.reason);
+        return;
+      }
+      clienteId = created.id!;
     }
+
     const inicio = combineDateAndTime(day, form.time);
-    createAgendamento({
-      clienteId: form.clienteId,
+    const result = createAgendamento({
+      clienteId,
       profissionalId: form.profissionalId,
       servicoId: form.servicoId,
       inicio: inicio.toISOString(),
       observacoes: form.observacoes,
       origem: "erp",
     });
+
+    if (!result.ok) {
+      setFormError(result.reason);
+      return;
+    }
+
+    toast.success("Horário marcado.");
     setOpenNew(false);
-    setForm({
-      clienteId: "",
-      profissionalId: ativos[0]?.id ?? "",
-      servicoId: state.servicos.find((s) => s.ativo)?.id ?? "",
-      time: "10:00",
-      observacoes: "",
-    });
   }
 
   function confirmarRecebimento() {
@@ -100,10 +138,21 @@ export function AgendaPage() {
     const result = concluirEReceber(receiveId, metodo);
     if (!result.ok) {
       setFormError(result.reason);
+      toast.error(result.reason);
       return;
     }
+    toast.success("Atendimento concluído e lançado no caixa.");
     setReceiveId(null);
     setFormError("");
+  }
+
+  function setStatus(id: string, status: AppointmentStatus, okMsg: string) {
+    const result = updateAgendamentoStatus(id, status);
+    if (!result.ok) {
+      toast.error(result.reason);
+      return;
+    }
+    toast.success(okMsg);
   }
 
   return (
@@ -112,20 +161,7 @@ export function AgendaPage() {
         title="Agenda"
         description="O dia da cadeira, sem firula. Confirme no WhatsApp, atenda e receba no caixa."
         actions={
-          <Button
-            type="button"
-            onClick={() => {
-              setForm((f) => ({
-                ...f,
-                profissionalId: f.profissionalId || ativos[0]?.id || "",
-                servicoId:
-                  f.servicoId || state.servicos.find((s) => s.ativo)?.id || "",
-                time: toTimeInputValue(new Date()),
-              }));
-              setFormError("");
-              setOpenNew(true);
-            }}
-          >
+          <Button type="button" onClick={openCreate}>
             <Plus size={16} />
             Novo horário
           </Button>
@@ -133,13 +169,40 @@ export function AgendaPage() {
       />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label="Dia">
-          <TextInput
-            type="date"
-            value={day}
-            onChange={(e) => setDay(e.target.value)}
-          />
-        </Field>
+        <div className="flex items-end gap-1">
+          <Button
+            type="button"
+            variant="secondary"
+            className="!px-2"
+            onClick={() => setDay((d) => shiftDay(d, -1))}
+            aria-label="Dia anterior"
+          >
+            <ChevronLeft size={16} />
+          </Button>
+          <Field label="Dia">
+            <TextInput
+              type="date"
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+            />
+          </Field>
+          <Button
+            type="button"
+            variant="secondary"
+            className="!px-2"
+            onClick={() => setDay((d) => shiftDay(d, 1))}
+            aria-label="Próximo dia"
+          >
+            <ChevronRight size={16} />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setDay(toDateInputValue(new Date()))}
+          >
+            Hoje
+          </Button>
+        </div>
         <Field label="Barbeiro">
           <Select
             value={profissionalFiltro}
@@ -161,8 +224,7 @@ export function AgendaPage() {
 
       {!caixaAberto && (
         <div className="mb-4 rounded-[var(--radius)] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Caixa fechado. Você ainda agenda normalmente, mas pra concluir e
-          receber precisa{" "}
+          Caixa fechado. Dá pra agendar, mas pra concluir e receber precisa{" "}
           <Link className="font-semibold underline" to="/caixa">
             abrir o caixa
           </Link>
@@ -243,9 +305,7 @@ export function AgendaPage() {
                     <Button
                       type="button"
                       variant="secondary"
-                      onClick={() =>
-                        updateAgendamentoStatus(ag.id, "CONFIRMED")
-                      }
+                      onClick={() => setStatus(ag.id, "CONFIRMED", "Horário confirmado.")}
                     >
                       Confirmar
                     </Button>
@@ -267,7 +327,7 @@ export function AgendaPage() {
                         type="button"
                         variant="ghost"
                         onClick={() =>
-                          updateAgendamentoStatus(ag.id, "NO_SHOW")
+                          setStatus(ag.id, "NO_SHOW", "Marcado como não compareceu.")
                         }
                       >
                         Não veio
@@ -275,9 +335,7 @@ export function AgendaPage() {
                       <Button
                         type="button"
                         variant="ghost"
-                        onClick={() =>
-                          updateAgendamentoStatus(ag.id, "CANCELED")
-                        }
+                        onClick={() => setStatus(ag.id, "CANCELED", "Horário cancelado.")}
                       >
                         Cancelar
                       </Button>
@@ -290,12 +348,7 @@ export function AgendaPage() {
                     <Button
                       type="button"
                       variant="ghost"
-                      onClick={() =>
-                        updateAgendamentoStatus(
-                          ag.id,
-                          "SCHEDULED" as AppointmentStatus,
-                        )
-                      }
+                      onClick={() => setStatus(ag.id, "SCHEDULED", "Horário reaberto.")}
                     >
                       Reabrir
                     </Button>
@@ -324,19 +377,64 @@ export function AgendaPage() {
         }
       >
         <div className="grid gap-3">
-          <Field label="Cliente">
-            <Select
-              value={form.clienteId}
-              onChange={(e) => setForm({ ...form, clienteId: e.target.value })}
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant={novoCliente ? "ghost" : "secondary"}
+              className="flex-1"
+              onClick={() => setNovoCliente(false)}
             >
-              <option value="">Selecione</option>
-              {state.clientes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
-              ))}
-            </Select>
-          </Field>
+              Cliente existente
+            </Button>
+            <Button
+              type="button"
+              variant={novoCliente ? "secondary" : "ghost"}
+              className="flex-1"
+              onClick={() => setNovoCliente(true)}
+            >
+              Cliente novo
+            </Button>
+          </div>
+
+          {novoCliente ? (
+            <>
+              <Field label="Nome">
+                <TextInput
+                  value={clienteRapido.nome}
+                  onChange={(e) =>
+                    setClienteRapido({ ...clienteRapido, nome: e.target.value })
+                  }
+                />
+              </Field>
+              <Field label="WhatsApp" hint="DDD + número">
+                <TextInput
+                  value={clienteRapido.telefone}
+                  onChange={(e) =>
+                    setClienteRapido({
+                      ...clienteRapido,
+                      telefone: e.target.value,
+                    })
+                  }
+                  placeholder="11999999999"
+                />
+              </Field>
+            </>
+          ) : (
+            <Field label="Cliente">
+              <Select
+                value={form.clienteId}
+                onChange={(e) => setForm({ ...form, clienteId: e.target.value })}
+              >
+                <option value="">Selecione</option>
+                {state.clientes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+
           <Field label="Barbeiro">
             <Select
               value={form.profissionalId}

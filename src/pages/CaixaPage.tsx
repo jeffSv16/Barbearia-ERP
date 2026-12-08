@@ -7,12 +7,14 @@ import { Table, Td, Tr } from "@/components/ui/Table";
 import { Modal } from "@/components/ui/Modal";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
 import { useErp } from "@/store/ErpStore";
+import { useToast } from "@/components/ui/Toast";
 import { formatBRL, parseBRLToCentavos } from "@/lib/money";
 import { formatDateTime } from "@/lib/dates";
 import type { CashMovementType, Movimentacao } from "@/types/domain";
 
 export function CaixaPage() {
   const { caixaAberto, state, abrirCaixa, fecharCaixa, addMovimentacao } = useErp();
+  const toast = useToast();
   const [openAbrir, setOpenAbrir] = useState(false);
   const [openMov, setOpenMov] = useState(false);
   const [abertura, setAbertura] = useState("150,00");
@@ -43,8 +45,24 @@ export function CaixaPage() {
   }, [caixaAberto]);
 
   function confirmarAbrir() {
-    abrirCaixa(parseBRLToCentavos(abertura), obs);
+    setError("");
+    const result = abrirCaixa(parseBRLToCentavos(abertura), obs);
+    if (!result.ok) {
+      setError(result.reason);
+      toast.error(result.reason);
+      return;
+    }
+    toast.success("Caixa aberto.");
     setOpenAbrir(false);
+  }
+
+  function confirmarFechar() {
+    const result = fecharCaixa();
+    if (!result.ok) {
+      toast.error(result.reason);
+      return;
+    }
+    toast.success("Caixa fechado.");
   }
 
   function confirmarMov() {
@@ -53,12 +71,13 @@ export function CaixaPage() {
       tipo: mov.tipo,
       valorCentavos: parseBRLToCentavos(mov.valor),
       metodo: mov.metodo,
-      descricao: mov.descricao.trim() || (mov.tipo === "IN" ? "Entrada" : "Saída"),
+      descricao: mov.descricao,
     });
     if (!result.ok) {
       setError(result.reason);
       return;
     }
+    toast.success("Lançamento feito.");
     setOpenMov(false);
     setMov({ tipo: "IN", valor: "", metodo: "pix", descricao: "" });
   }
@@ -76,7 +95,7 @@ export function CaixaPage() {
               <Button type="button" variant="secondary" onClick={() => setOpenMov(true)}>
                 Lançar
               </Button>
-              <Button type="button" variant="danger" onClick={() => fecharCaixa()}>
+              <Button type="button" variant="danger" onClick={confirmarFechar}>
                 Fechar caixa
               </Button>
             </>
@@ -196,6 +215,7 @@ export function CaixaPage() {
           <Field label="Observação">
             <TextArea value={obs} onChange={(e) => setObs(e.target.value)} />
           </Field>
+          {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
         </div>
       </Modal>
 

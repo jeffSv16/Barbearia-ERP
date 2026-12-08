@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { Field, TextInput } from "@/components/ui/Field";
 import { useErp } from "@/store/ErpStore";
+import { useToast } from "@/components/ui/Toast";
 import { sameDay, toDateInputValue } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 
@@ -13,7 +14,9 @@ const COLORS = ["#2563eb", "#059669", "#d97706", "#dc2626", "#7c3aed", "#0891b2"
 
 export function ProfissionaisPage() {
   const { state, upsertProfissional } = useErp();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
+  const [formError, setFormError] = useState("");
   const [form, setForm] = useState({
     id: undefined as string | undefined,
     nome: "",
@@ -36,14 +39,19 @@ export function ProfissionaisPage() {
   }
 
   function save() {
-    if (!form.nome.trim()) return;
-    upsertProfissional({
+    setFormError("");
+    const result = upsertProfissional({
       id: form.id,
-      nome: form.nome.trim(),
-      especialidade: form.especialidade.trim(),
+      nome: form.nome,
+      especialidade: form.especialidade,
       cor: form.cor,
       ativo: form.ativo,
     });
+    if (!result.ok) {
+      setFormError(result.reason);
+      return;
+    }
+    toast.success(form.id ? "Profissional atualizado." : "Profissional adicionado.");
     setOpen(false);
   }
 
@@ -131,9 +139,12 @@ export function ProfissionaisPage() {
                   <Button
                     type="button"
                     variant="ghost"
-                    onClick={() =>
-                      upsertProfissional({ ...p, ativo: !p.ativo })
-                    }
+                    onClick={() => {
+                      const result = upsertProfissional({ ...p, ativo: !p.ativo });
+                      if (result.ok) {
+                        toast.success(p.ativo ? "Profissional pausado." : "Profissional ativo.");
+                      }
+                    }}
                   >
                     {p.ativo ? "Pausar" : "Ativar"}
                   </Button>
@@ -190,6 +201,7 @@ export function ProfissionaisPage() {
               ))}
             </div>
           </Field>
+          {formError && <p className="text-sm text-[var(--danger)]">{formError}</p>}
         </div>
       </Modal>
     </div>

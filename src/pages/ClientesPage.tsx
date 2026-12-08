@@ -7,8 +7,10 @@ import { Table, Td, Tr } from "@/components/ui/Table";
 import { Modal } from "@/components/ui/Modal";
 import { Field, TextArea, TextInput } from "@/components/ui/Field";
 import { useErp } from "@/store/ErpStore";
+import { useToast } from "@/components/ui/Toast";
 import { openWhatsApp } from "@/lib/whatsapp";
 import { formatDateTime } from "@/lib/dates";
+import { STATUS_LABEL } from "@/types/domain";
 import type { Cliente } from "@/types/domain";
 
 const emptyForm = {
@@ -22,9 +24,11 @@ const emptyForm = {
 
 export function ClientesPage() {
   const { state, upsertCliente } = useErp();
+  const toast = useToast();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [formError, setFormError] = useState("");
   const [selected, setSelected] = useState<Cliente | null>(null);
 
   const filtered = useMemo(() => {
@@ -56,15 +60,20 @@ export function ClientesPage() {
   }
 
   function save() {
-    if (!form.nome.trim() || !form.telefone.trim()) return;
-    upsertCliente({
+    setFormError("");
+    const result = upsertCliente({
       id: form.id,
-      nome: form.nome.trim(),
-      telefone: form.telefone.trim(),
-      aniversario: form.aniversario.trim(),
-      preferencias: form.preferencias.trim(),
-      observacoes: form.observacoes.trim(),
+      nome: form.nome,
+      telefone: form.telefone,
+      aniversario: form.aniversario,
+      preferencias: form.preferencias,
+      observacoes: form.observacoes,
     });
+    if (!result.ok) {
+      setFormError(result.reason);
+      return;
+    }
+    toast.success(form.id ? "Cliente atualizado." : "Cliente cadastrado.");
     setOpen(false);
   }
 
@@ -215,7 +224,7 @@ export function ClientesPage() {
                           {servico?.nome} · {pro?.nome}
                         </p>
                         <p className="text-xs text-[var(--text-muted)]">
-                          {formatDateTime(a.inicio)} · {a.status}
+                          {formatDateTime(a.inicio)} · {STATUS_LABEL[a.status]}
                         </p>
                       </li>
                     );
@@ -279,6 +288,7 @@ export function ClientesPage() {
               onChange={(e) => setForm({ ...form, observacoes: e.target.value })}
             />
           </Field>
+          {formError && <p className="text-sm text-[var(--danger)]">{formError}</p>}
         </div>
       </Modal>
     </div>

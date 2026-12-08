@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -21,12 +22,16 @@ import type {
 
 const STORAGE_KEY = "barbearia.erp.v1";
 
+export type StoreResult =
+  | { ok: true; id?: string }
+  | { ok: false; reason: string };
+
 type ErpStore = {
   state: ErpState;
   resetDemo: () => void;
-  upsertProfissional: (data: Omit<Profissional, "id"> & { id?: string }) => void;
-  upsertServico: (data: Omit<Servico, "id"> & { id?: string }) => void;
-  upsertCliente: (data: Omit<Cliente, "id" | "createdAt"> & { id?: string }) => void;
+  upsertProfissional: (data: Omit<Profissional, "id"> & { id?: string }) => StoreResult;
+  upsertServico: (data: Omit<Servico, "id"> & { id?: string }) => StoreResult;
+  upsertCliente: (data: Omit<Cliente, "id" | "createdAt"> & { id?: string }) => StoreResult;
   createAgendamento: (input: {
     clienteId: string;
     profissionalId: string;
@@ -34,17 +39,15 @@ type ErpStore = {
     inicio: string;
     observacoes?: string;
     origem?: Agendamento["origem"];
-  }) => void;
-  updateAgendamentoStatus: (id: string, status: AppointmentStatus) => void;
+  }) => StoreResult;
+  updateAgendamentoStatus: (id: string, status: AppointmentStatus) => StoreResult;
   concluirEReceber: (
     agendamentoId: string,
     metodo: Movimentacao["metodo"],
-  ) => { ok: true } | { ok: false; reason: string };
-  abrirCaixa: (aberturaCentavos: number, observacoes?: string) => void;
-  fecharCaixa: () => void;
-  addMovimentacao: (
-    input: Omit<Movimentacao, "id" | "createdAt">,
-  ) => { ok: true } | { ok: false; reason: string };
+  ) => StoreResult;
+  abrirCaixa: (aberturaCentavos: number, observacoes?: string) => StoreResult;
+  fecharCaixa: () => StoreResult;
+  addMovimentacao: (input: Omit<Movimentacao, "id" | "createdAt">) => StoreResult;
   caixaAberto: Caixa | null;
 };
 
@@ -54,14 +57,27 @@ function loadState(): ErpState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createSeedState();
-    return JSON.parse(raw) as ErpState;
+    const parsed = JSON.parse(raw) as ErpState;
+    if (!parsed?.profissionais || !parsed?.agendamentos) return createSeedState();
+    return parsed;
   } catch {
     return createSeedState();
   }
 }
 
+function overlaps(
+  aStart: Date,
+  aEnd: Date,
+  bStart: Date,
+  bEnd: Date,
+): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
 export function ErpProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ErpState>(() => loadState());
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -80,12 +96,22 @@ export function ErpProvider({ children }: { children: ReactNode }) {
     },
 
     upsertProfissional(data) {
+      if (!data.nome.trim()) return { ok: false, reason: "Informe o nome do profissional." };
+      const id = data.id ?? createId("pro");
       setState((prev) => {
         if (data.id) {
           return {
             ...prev,
             profissionais: prev.profissionais.map((p) =>
-              p.id === data.id ? { ...p, ...data, id: data.id } : p,
+              p.id === data.id
+                ? {
+                    ...p,
+                    nome: data.nome.trim(),
+                    especialidade: data.especialidade.trim(),
+                    ativo: data.ativo,
+                    cor: data.cor,
+                  }
+                : p,
             ),
           };
         }
@@ -94,24 +120,38 @@ export function ErpProvider({ children }: { children: ReactNode }) {
           profissionais: [
             ...prev.profissionais,
             {
-              id: createId("pro"),
-              nome: data.nome,
-              especialidade: data.especialidade,
+              id,
+              nome: data.nome.trim(),
+              especialidade: data.especialidade.trim(),
               ativo: data.ativo,
               cor: data.cor,
             },
           ],
         };
       });
+      return { ok: true, id };
     },
 
     upsertServico(data) {
+      if (!data.nome.trim()) return { ok: false, reason: "Informe o nome do serviço." };
+      if (data.duracaoMin < 10) return { ok: false, reason: "Duração mínima: 10 minutos." };
+      if (data.precoCentavos < 0) return { ok: false, reason: "Preço inválido." };
+      const id = data.id ?? createId("svc");
       setState((prev) => {
         if (data.id) {
           return {
             ...prev,
             servicos: prev.servicos.map((s) =>
-              s.id === data.id ? { ...s, ...data, id: data.id } : s,
+              s.id === data.id
+                ? {
+                    ...s,
+                    nome: data.nome.trim(),
+                    descricao: data.descricao.trim(),
+                    duracaoMin: data.duracaoMin,
+                    precoCentavos: data.precoCentavos,
+                    ativo: data.ativo,
+                  }
+                : s,
             ),
           };
         }
@@ -120,9 +160,9 @@ export function ErpProvider({ children }: { children: ReactNode }) {
           servicos: [
             ...prev.servicos,
             {
-              id: createId("svc"),
-              nome: data.nome,
-              descricao: data.descricao,
+              id,
+              nome: data.nome.trim(),
+              descricao: data.descricao.trim(),
               duracaoMin: data.duracaoMin,
               precoCentavos: data.precoCentavos,
               ativo: data.ativo,
@@ -130,92 +170,151 @@ export function ErpProvider({ children }: { children: ReactNode }) {
           ],
         };
       });
+      return { ok: true, id };
     },
 
     upsertCliente(data) {
-      setState((prev) => {
+      const telefone = data.telefone.replace(/\D/g, "");
+      if (!data.nome.trim()) return { ok: false, reason: "Informe o nome do cliente." };
+      if (telefone.length < 10) {
+        return { ok: false, reason: "WhatsApp precisa ter DDD + número." };
+      }
+      const prev = stateRef.current;
+      const duplicado = prev.clientes.find(
+        (c) => c.telefone.replace(/\D/g, "") === telefone && c.id !== data.id,
+      );
+      if (duplicado) {
+        return { ok: false, reason: `Esse WhatsApp já está em ${duplicado.nome}.` };
+      }
+
+      const id = data.id ?? createId("cli");
+      setState((current) => {
         if (data.id) {
           return {
-            ...prev,
-            clientes: prev.clientes.map((c) =>
+            ...current,
+            clientes: current.clientes.map((c) =>
               c.id === data.id
                 ? {
                     ...c,
-                    nome: data.nome,
-                    telefone: data.telefone,
-                    aniversario: data.aniversario,
-                    observacoes: data.observacoes,
-                    preferencias: data.preferencias,
+                    nome: data.nome.trim(),
+                    telefone,
+                    aniversario: data.aniversario.trim(),
+                    observacoes: data.observacoes.trim(),
+                    preferencias: data.preferencias.trim(),
                   }
                 : c,
             ),
           };
         }
         return {
-          ...prev,
+          ...current,
           clientes: [
-            ...prev.clientes,
+            ...current.clientes,
             {
-              id: createId("cli"),
-              nome: data.nome,
-              telefone: data.telefone,
-              aniversario: data.aniversario,
-              observacoes: data.observacoes,
-              preferencias: data.preferencias,
+              id,
+              nome: data.nome.trim(),
+              telefone,
+              aniversario: data.aniversario.trim(),
+              observacoes: data.observacoes.trim(),
+              preferencias: data.preferencias.trim(),
               createdAt: new Date().toISOString(),
             },
           ],
         };
       });
+      return { ok: true, id };
     },
 
     createAgendamento(input) {
-      setState((prev) => {
-        const servico = prev.servicos.find((s) => s.id === input.servicoId);
-        const duracao = servico?.duracaoMin ?? 45;
-        const inicio = new Date(input.inicio);
-        const fim = addMinutes(inicio, duracao);
-        const agendamento: Agendamento = {
-          id: createId("ag"),
-          clienteId: input.clienteId,
-          profissionalId: input.profissionalId,
-          servicoId: input.servicoId,
-          inicio: inicio.toISOString(),
-          fim: fim.toISOString(),
-          status: "SCHEDULED",
-          observacoes: input.observacoes ?? "",
-          origem: input.origem ?? "erp",
-          createdAt: new Date().toISOString(),
-        };
-        return { ...prev, agendamentos: [...prev.agendamentos, agendamento] };
+      const prev = stateRef.current;
+      const servico = prev.servicos.find((s) => s.id === input.servicoId);
+      const profissional = prev.profissionais.find((p) => p.id === input.profissionalId);
+      const cliente = prev.clientes.find((c) => c.id === input.clienteId);
+
+      if (!cliente) return { ok: false, reason: "Escolha o cliente." };
+      if (!profissional?.ativo) return { ok: false, reason: "Escolha um barbeiro ativo." };
+      if (!servico?.ativo) return { ok: false, reason: "Escolha um serviço ativo." };
+
+      const inicio = new Date(input.inicio);
+      if (Number.isNaN(inicio.getTime())) {
+        return { ok: false, reason: "Horário inválido." };
+      }
+      const fim = addMinutes(inicio, servico.duracaoMin);
+
+      const conflito = prev.agendamentos.find((a) => {
+        if (a.profissionalId !== input.profissionalId) return false;
+        if (a.status === "CANCELED" || a.status === "NO_SHOW") return false;
+        return overlaps(inicio, fim, new Date(a.inicio), new Date(a.fim));
       });
+      if (conflito) {
+        return {
+          ok: false,
+          reason: `${profissional.nome} já tem horário nesse intervalo.`,
+        };
+      }
+
+      const agendamento: Agendamento = {
+        id: createId("ag"),
+        clienteId: input.clienteId,
+        profissionalId: input.profissionalId,
+        servicoId: input.servicoId,
+        inicio: inicio.toISOString(),
+        fim: fim.toISOString(),
+        status: "SCHEDULED",
+        observacoes: input.observacoes?.trim() ?? "",
+        origem: input.origem ?? "erp",
+        createdAt: new Date().toISOString(),
+      };
+
+      setState((current) => ({
+        ...current,
+        agendamentos: [...current.agendamentos, agendamento],
+      }));
+      return { ok: true };
     },
 
     updateAgendamentoStatus(id, status) {
+      const ag = stateRef.current.agendamentos.find((a) => a.id === id);
+      if (!ag) return { ok: false, reason: "Agendamento não encontrado." };
       setState((prev) => ({
         ...prev,
         agendamentos: prev.agendamentos.map((a) =>
           a.id === id ? { ...a, status } : a,
         ),
       }));
+      return { ok: true };
     },
 
     concluirEReceber(agendamentoId, metodo) {
-      const aberto = state.caixas.find((c) => !c.fechadoEm);
+      const prev = stateRef.current;
+      const aberto = prev.caixas.find((c) => !c.fechadoEm);
       if (!aberto) return { ok: false, reason: "Abra o caixa antes de receber." };
 
-      const ag = state.agendamentos.find((a) => a.id === agendamentoId);
+      const ag = prev.agendamentos.find((a) => a.id === agendamentoId);
       if (!ag) return { ok: false, reason: "Agendamento não encontrado." };
-      const servico = state.servicos.find((s) => s.id === ag.servicoId);
-      if (!servico) return { ok: false, reason: "Serviço não encontrado." };
-      const cliente = state.clientes.find((c) => c.id === ag.clienteId);
+      if (ag.status === "DONE") {
+        return { ok: false, reason: "Esse atendimento já foi concluído." };
+      }
+      if (ag.status === "CANCELED" || ag.status === "NO_SHOW") {
+        return { ok: false, reason: "Reabra o horário antes de receber." };
+      }
 
-      setState((prev) => ({
-        ...prev,
-        agendamentos: prev.agendamentos.map((a) =>
+      const servico = prev.servicos.find((s) => s.id === ag.servicoId);
+      if (!servico) return { ok: false, reason: "Serviço não encontrado." };
+      const cliente = prev.clientes.find((c) => c.id === ag.clienteId);
+      const jaLancou = aberto.movimentacoes.some(
+        (m) => m.agendamentoId === agendamentoId,
+      );
+      if (jaLancou) {
+        return { ok: false, reason: "Esse atendimento já entrou no caixa." };
+      }
+
+      setState((current) => ({
+        ...current,
+        agendamentos: current.agendamentos.map((a) =>
           a.id === agendamentoId ? { ...a, status: "DONE" } : a,
         ),
-        caixas: prev.caixas.map((c) =>
+        caixas: current.caixas.map((c) =>
           c.id === aberto.id
             ? {
                 ...c,
@@ -240,32 +339,44 @@ export function ErpProvider({ children }: { children: ReactNode }) {
     },
 
     abrirCaixa(aberturaCentavos, observacoes = "") {
-      setState((prev) => {
-        if (prev.caixas.some((c) => !c.fechadoEm)) return prev;
-        const caixa: Caixa = {
-          id: createId("cx"),
-          abertoEm: new Date().toISOString(),
-          fechadoEm: null,
-          aberturaCentavos,
-          observacoes,
-          movimentacoes: [],
-        };
-        return { ...prev, caixas: [caixa, ...prev.caixas] };
-      });
+      if (aberturaCentavos < 0) return { ok: false, reason: "Valor de abertura inválido." };
+      if (stateRef.current.caixas.some((c) => !c.fechadoEm)) {
+        return { ok: false, reason: "Já existe um caixa aberto." };
+      }
+      const caixa: Caixa = {
+        id: createId("cx"),
+        abertoEm: new Date().toISOString(),
+        fechadoEm: null,
+        aberturaCentavos,
+        observacoes: observacoes.trim(),
+        movimentacoes: [],
+      };
+      setState((prev) => ({ ...prev, caixas: [caixa, ...prev.caixas] }));
+      return { ok: true };
     },
 
     fecharCaixa() {
+      if (!stateRef.current.caixas.some((c) => !c.fechadoEm)) {
+        return { ok: false, reason: "Nenhum caixa aberto." };
+      }
       setState((prev) => ({
         ...prev,
         caixas: prev.caixas.map((c) =>
           !c.fechadoEm ? { ...c, fechadoEm: new Date().toISOString() } : c,
         ),
       }));
+      return { ok: true };
     },
 
     addMovimentacao(input) {
-      const aberto = state.caixas.find((c) => !c.fechadoEm);
+      const aberto = stateRef.current.caixas.find((c) => !c.fechadoEm);
       if (!aberto) return { ok: false, reason: "Nenhum caixa aberto." };
+      if (input.valorCentavos <= 0) {
+        return { ok: false, reason: "Informe um valor maior que zero." };
+      }
+      if (!input.descricao.trim()) {
+        return { ok: false, reason: "Descreva o lançamento." };
+      }
 
       setState((prev) => ({
         ...prev,
@@ -277,7 +388,11 @@ export function ErpProvider({ children }: { children: ReactNode }) {
                   ...c.movimentacoes,
                   {
                     id: createId("mov"),
-                    ...input,
+                    tipo: input.tipo,
+                    valorCentavos: input.valorCentavos,
+                    metodo: input.metodo,
+                    descricao: input.descricao.trim(),
+                    agendamentoId: input.agendamentoId,
                     createdAt: new Date().toISOString(),
                   },
                 ],

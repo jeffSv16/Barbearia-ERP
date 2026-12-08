@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
 
 export default defineConfig({
+  base: process.env.VITE_BASE || "/",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -12,6 +13,10 @@ export default defineConfig({
   },
   server: {
     port: 3000,
+    host: "127.0.0.1",
+  },
+  preview: {
+    port: 4173,
     host: "127.0.0.1",
   },
 });

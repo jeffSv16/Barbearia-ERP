@@ -4,12 +4,14 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useErp } from "@/store/ErpStore";
+import { useToast } from "@/components/ui/Toast";
 import { formatBRL } from "@/lib/money";
 import { formatTime, sameDay, toDateInputValue } from "@/lib/dates";
 import { STATUS_LABEL, STATUS_TONE } from "@/types/domain";
 
 export function DashboardPage() {
   const { state, caixaAberto, resetDemo } = useErp();
+  const toast = useToast();
   const hoje = toDateInputValue(new Date());
 
   const agendaHoje = state.agendamentos
@@ -35,7 +37,14 @@ export function DashboardPage() {
         title="Painel"
         description="Resumo do dia pra dono e recepção. O detalhe mora na agenda e no caixa."
         actions={
-          <Button type="button" variant="secondary" onClick={resetDemo}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              resetDemo();
+              toast.success("Demo restaurada com dados de exemplo.");
+            }}
+          >
             Restaurar demo
           </Button>
         }

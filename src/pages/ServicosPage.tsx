@@ -8,11 +8,14 @@ import { Table, Td, Tr } from "@/components/ui/Table";
 import { Modal } from "@/components/ui/Modal";
 import { Field, TextArea, TextInput } from "@/components/ui/Field";
 import { useErp } from "@/store/ErpStore";
+import { useToast } from "@/components/ui/Toast";
 import { formatBRL, parseBRLToCentavos } from "@/lib/money";
 
 export function ServicosPage() {
   const { state, upsertServico } = useErp();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
+  const [formError, setFormError] = useState("");
   const [form, setForm] = useState({
     id: undefined as string | undefined,
     nome: "",
@@ -35,15 +38,20 @@ export function ServicosPage() {
   }
 
   function save() {
-    if (!form.nome.trim()) return;
-    upsertServico({
+    setFormError("");
+    const result = upsertServico({
       id: form.id,
-      nome: form.nome.trim(),
-      descricao: form.descricao.trim(),
-      duracaoMin: Number.parseInt(form.duracaoMin, 10) || 30,
+      nome: form.nome,
+      descricao: form.descricao,
+      duracaoMin: Number.parseInt(form.duracaoMin, 10) || 0,
       precoCentavos: parseBRLToCentavos(form.preco),
       ativo: form.ativo,
     });
+    if (!result.ok) {
+      setFormError(result.reason);
+      return;
+    }
+    toast.success(form.id ? "Serviço atualizado." : "Serviço criado.");
     setOpen(false);
   }
 
@@ -99,7 +107,12 @@ export function ServicosPage() {
                     type="button"
                     variant="ghost"
                     className="!h-8"
-                    onClick={() => upsertServico({ ...s, ativo: !s.ativo })}
+                    onClick={() => {
+                      const result = upsertServico({ ...s, ativo: !s.ativo });
+                      if (result.ok) {
+                        toast.success(s.ativo ? "Serviço pausado." : "Serviço ativo.");
+                      }
+                    }}
                   >
                     {s.ativo ? "Pausar" : "Ativar"}
                   </Button>
@@ -155,6 +168,7 @@ export function ServicosPage() {
               />
             </Field>
           </div>
+          {formError && <p className="text-sm text-[var(--danger)]">{formError}</p>}
         </div>
       </Modal>
     </div>

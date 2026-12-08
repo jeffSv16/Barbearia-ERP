@@ -1,6 +1,8 @@
-import { Bell, Menu, Search } from "lucide-react";
+import { Menu } from "lucide-react";
 import { appConfig } from "@/config/app";
 import { Breadcrumbs } from "./Breadcrumbs";
+import { useErp } from "@/store/ErpStore";
+import { Badge } from "@/components/ui/Badge";
 
 export function Header({
   pathname,
@@ -9,6 +11,8 @@ export function Header({
   pathname: string;
   onOpenMobile: () => void;
 }) {
+  const { caixaAberto } = useErp();
+
   return (
     <header className="sticky top-0 z-20 flex h-[var(--header-h)] items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4">
       <div className="flex min-w-0 items-center gap-3">
@@ -30,31 +34,11 @@ export function Header({
       </div>
 
       <div className="flex items-center gap-2">
-        <div className="relative hidden md:block">
-          <Search
-            size={14}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--text-soft)]"
-          />
-          <input
-            type="search"
-            placeholder="Buscar no sistema..."
-            className="h-9 w-56 rounded-md border border-[var(--border)] bg-[var(--surface-2)] pr-3 pl-8 text-sm outline-none placeholder:text-[var(--text-soft)] focus:border-[var(--border-strong)]"
-          />
-        </div>
+        <Badge tone={caixaAberto ? "success" : "warning"}>
+          Caixa {caixaAberto ? "aberto" : "fechado"}
+        </Badge>
 
-        <button
-          type="button"
-          className="relative grid h-9 w-9 place-items-center rounded-md border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-2)]"
-          aria-label="Notificações"
-        >
-          <Bell size={16} />
-          <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-        </button>
-
-        <button
-          type="button"
-          className="flex items-center gap-2 rounded-md border border-[var(--border)] py-1 pr-2.5 pl-1 hover:bg-[var(--surface-2)]"
-        >
+        <div className="flex items-center gap-2 rounded-md border border-[var(--border)] py-1 pr-2.5 pl-1">
           <span className="grid h-7 w-7 place-items-center rounded bg-[var(--primary)] text-[11px] font-semibold text-white">
             {appConfig.user.initials}
           </span>
@@ -66,7 +50,7 @@ export function Header({
               {appConfig.user.role}
             </span>
           </span>
-        </button>
+        </div>
       </div>
     </header>
   );
