@@ -1,15 +1,12 @@
-# Gestão — ERP (fundação)
+# Barbearia ERP
 
-Aplicação React + Vite com layout administrativo SaaS/ERP.
+Sistema de gestão pra barbearia: agenda do dia, clientes com WhatsApp, equipe, serviços e caixa.
 
-> O site de divulgação (`Barbearia`) é outro repositório.  
-> Nesta etapa **não há módulos de negócio implementados** — só a base visual e a navegação.
+Os dados rodam localmente no navegador (demo persistida). O schema Prisma na pasta `prisma/` fica pra quando ligarmos o backend de verdade.
 
 ## Stack
 
-- React 19
-- Vite
-- TypeScript
+- React 19 + Vite + TypeScript
 - React Router
 - Tailwind CSS 4
 - Lucide Icons
@@ -23,21 +20,27 @@ npm run dev
 
 Abra [http://127.0.0.1:3000](http://127.0.0.1:3000).
 
+## O que já funciona
+
+- **Painel** — resumo do dia e atalhos
+- **Agenda** — horários, confirmação, WhatsApp, concluir e receber no caixa
+- **Clientes** — ficha, preferência de corte, histórico
+- **Profissionais** — equipe, cor na agenda, ritmo do dia
+- **Serviços** — catálogo com duração e preço
+- **Caixa** — abrir, lançar, fechar
+
 ## Estrutura
 
 ```text
 src/
-  app/                 # App + router
-  layouts/             # AdminLayout
-  components/
-    layout/            # Sidebar, Header, Breadcrumbs
-    ui/                # Button, Card, Table, Badge...
-  config/              # navigation.ts, app.ts
-  pages/               # Dashboard + placeholders
-  styles/
-prisma/                # Schema preservado para fases futuras (não ligado à UI)
+  app/           # App + router
+  layouts/       # AdminLayout
+  components/    # layout + UI
+  config/        # navegação e app
+  data/          # seed da demo
+  lib/           # dinheiro, datas, WhatsApp
+  pages/         # módulos
+  store/         # estado local
+  types/         # domínio
+prisma/          # schema futuro (ainda não ligado)
 ```
-
-## Próximo passo
-
-Conectar módulos (agenda, clientes, caixa…) ao layout já padronizado.

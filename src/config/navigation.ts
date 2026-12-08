@@ -28,10 +28,7 @@ export type NavGroup = {
   items: NavItem[];
 };
 
-/**
- * Mapa de módulos do ERP.
- * Páginas atuais são placeholders — a lógica de negócio entra depois.
- */
+/** Mapa de módulos do ERP. Operação e caixa já estão ativos. */
 export const navigation: NavGroup[] = [
   {
     id: "geral",

@@ -1,76 +1,142 @@
+import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
-import { Table, Td, Tr } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
-
-const kpis = [
-  { label: "Atendimentos (hoje)", value: "—" },
-  { label: "Faturamento (mês)", value: "—" },
-  { label: "Clientes ativos", value: "—" },
-  { label: "Taxa de ocupação", value: "—" },
-];
+import { useErp } from "@/store/ErpStore";
+import { formatBRL } from "@/lib/money";
+import { formatTime, sameDay, toDateInputValue } from "@/lib/dates";
+import { STATUS_LABEL, STATUS_TONE } from "@/types/domain";
 
 export function DashboardPage() {
+  const { state, caixaAberto, resetDemo } = useErp();
+  const hoje = toDateInputValue(new Date());
+
+  const agendaHoje = state.agendamentos
+    .filter((a) => sameDay(a.inicio, hoje))
+    .sort((a, b) => +new Date(a.inicio) - +new Date(b.inicio));
+
+  const ativosHoje = agendaHoje.filter(
+    (a) => a.status === "SCHEDULED" || a.status === "CONFIRMED",
+  );
+  const feitos = agendaHoje.filter((a) => a.status === "DONE");
+  const noShow = agendaHoje.filter((a) => a.status === "NO_SHOW").length;
+
+  const faturamentoCaixa =
+    caixaAberto?.movimentacoes
+      .filter((m) => m.tipo === "IN")
+      .reduce((a, m) => a + m.valorCentavos, 0) ?? 0;
+
+  const proximos = ativosHoje.slice(0, 5);
+
   return (
     <div>
       <PageHeader
         title="Painel"
-        description="Visão operacional compacta. Indicadores reais serão ligados aos módulos na próxima fase."
+        description="Resumo do dia pra dono e recepção. O detalhe mora na agenda e no caixa."
         actions={
-          <Button variant="secondary" type="button" disabled>
-            Atualizar
+          <Button type="button" variant="secondary" onClick={resetDemo}>
+            Restaurar demo
           </Button>
         }
       />
 
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map((kpi) => (
-          <div
-            key={kpi.label}
-            className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
-          >
-            <p className="text-xs font-medium text-[var(--text-muted)]">{kpi.label}</p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight">{kpi.value}</p>
-          </div>
-        ))}
+        <Kpi label="Horários de hoje" value={String(agendaHoje.length)} />
+        <Kpi label="Ainda na fila" value={String(ativosHoje.length)} />
+        <Kpi label="Entradas no caixa" value={formatBRL(faturamentoCaixa)} />
+        <Kpi
+          label="Caixa"
+          value={caixaAberto ? "Aberto" : "Fechado"}
+          hint={
+            noShow > 0 ? `${noShow} não compareceu${noShow > 1 ? "ram" : ""}` : `${feitos.length} concluído${feitos.length === 1 ? "" : "s"}`
+          }
+        />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Card
-          title="Atividade recente"
-          description="Placeholder estrutural para feed operacional."
-          actions={<Badge>Em breve</Badge>}
+          title="Próximos da fila"
+          description="O que ainda precisa acontecer hoje."
+          actions={
+            <Link to="/agenda">
+              <Button type="button" variant="secondary">
+                Abrir agenda
+              </Button>
+            </Link>
+          }
         >
-          <Table headers={["Horário", "Evento", "Módulo", "Status"]}>
-            <Tr>
-              <Td colSpan={4} className="!py-8 text-center text-[var(--text-muted)]">
-                Sem dados nesta etapa de fundação.
-              </Td>
-            </Tr>
-          </Table>
+          <ul className="grid gap-2">
+            {proximos.map((a) => {
+              const cliente = state.clientes.find((c) => c.id === a.clienteId);
+              const pro = state.profissionais.find((p) => p.id === a.profissionalId);
+              const servico = state.servicos.find((s) => s.id === a.servicoId);
+              return (
+                <li
+                  key={a.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border)] px-3 py-2.5"
+                >
+                  <div>
+                    <p className="font-medium">
+                      {formatTime(a.inicio)} · {cliente?.nome}
+                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {servico?.nome} · {pro?.nome}
+                    </p>
+                  </div>
+                  <Badge tone={STATUS_TONE[a.status]}>
+                    {STATUS_LABEL[a.status]}
+                  </Badge>
+                </li>
+              );
+            })}
+            {proximos.length === 0 && (
+              <li className="py-6 text-center text-sm text-[var(--text-muted)]">
+                Fila limpa por enquanto.
+              </li>
+            )}
+          </ul>
         </Card>
 
-        <Card title="Atalhos do sistema" description="Navegação rápida para módulos futuros.">
+        <Card title="Atalhos do dia" description="Caminho curto pra operação.">
           <ul className="grid gap-2 text-sm">
             {[
-              "Agenda",
-              "Clientes",
-              "Caixa",
-              "Relatórios",
-              "Configurações",
-            ].map((label) => (
-              <li
-                key={label}
-                className="flex items-center justify-between rounded-md border border-[var(--border)] px-3 py-2"
-              >
-                <span>{label}</span>
-                <Badge tone="neutral">Reservado</Badge>
+              { to: "/agenda", label: "Marcar / confirmar horário", hint: "Operação" },
+              { to: "/clientes", label: "Ficha e WhatsApp", hint: "Clientes" },
+              { to: "/caixa", label: caixaAberto ? "Ver caixa aberto" : "Abrir caixa", hint: "Dinheiro" },
+              { to: "/profissionais", label: "Equipe do dia", hint: "Cadeiras" },
+            ].map((item) => (
+              <li key={item.to}>
+                <Link
+                  to={item.to}
+                  className="flex items-center justify-between rounded-md border border-[var(--border)] px-3 py-2 hover:bg-[var(--surface-2)]"
+                >
+                  <span>{item.label}</span>
+                  <Badge>{item.hint}</Badge>
+                </Link>
               </li>
             ))}
           </ul>
         </Card>
       </div>
+    </div>
+  );
+}
+
+function Kpi({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+}) {
+  return (
+    <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+      <p className="text-xs font-medium text-[var(--text-muted)]">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
+      {hint && <p className="mt-1 text-xs text-[var(--text-soft)]">{hint}</p>}
     </div>
   );
 }
