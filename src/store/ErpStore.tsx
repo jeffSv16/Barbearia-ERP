@@ -8,7 +8,7 @@ import {
 } from "react";
 import { createSeedState } from "@/data/seed";
 import { createId } from "@/lib/id";
-import { addMinutes } from "@/lib/dates";
+import { addMinutes, toDateInputValue } from "@/lib/dates";
 import {
   calcularComissaoValor,
   getComissaoAgendamento,
@@ -24,6 +24,7 @@ import type {
   Cliente,
   ComissaoRegra,
   ErpState,
+  LancamentoFinanceiro,
   Movimentacao,
   PaymentMethod,
   Profissional,
@@ -88,6 +89,21 @@ type ErpStore = {
   abrirCaixa: (aberturaCentavos: number, observacoes?: string) => StoreResult;
   fecharCaixa: () => StoreResult;
   addMovimentacao: (input: Omit<Movimentacao, "id" | "createdAt">) => StoreResult;
+  upsertLancamentoFinanceiro: (
+    data: Omit<LancamentoFinanceiro, "id" | "createdAt" | "pagoEm"> & {
+      id?: string;
+      pagoEm?: string | null;
+      lancarNoCaixa?: boolean;
+    },
+  ) => StoreResult;
+  marcarLancamentoPago: (
+    id: string,
+    metodo: PaymentMethod,
+    lancarNoCaixa?: boolean,
+  ) => StoreResult;
+  reabrirLancamentoFinanceiro: (id: string) => StoreResult;
+  deleteLancamentoFinanceiro: (id: string) => StoreResult;
+  duplicarLancamentoProximoMes: (id: string) => StoreResult;
   caixaAberto: Caixa | null;
 };
 
@@ -110,6 +126,8 @@ function normalizeState(raw: Partial<ErpState>): ErpState {
     caixas: raw.caixas ?? seed.caixas,
     ajustesComissao: raw.ajustesComissao ?? [],
     acertosComissao: raw.acertosComissao ?? [],
+    lancamentosFinanceiros:
+      raw.lancamentosFinanceiros ?? seed.lancamentosFinanceiros,
   };
 }
 
@@ -702,6 +720,187 @@ export function ErpProvider({ children }: { children: ReactNode }) {
         ),
       }));
       return { ok: true };
+    },
+
+    upsertLancamentoFinanceiro(data) {
+      if (!data.descricao.trim()) {
+        return { ok: false, reason: "Informe a descrição do lançamento." };
+      }
+      if (data.valorCentavos <= 0) {
+        return { ok: false, reason: "Informe um valor maior que zero." };
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data.vencimento)) {
+        return { ok: false, reason: "Informe uma data de vencimento válida." };
+      }
+
+      const prev = stateRef.current;
+      const aberto = prev.caixas.find((c) => !c.fechadoEm);
+      if (data.lancarNoCaixa && data.status === "PAGO" && !aberto) {
+        return { ok: false, reason: "Abra o caixa para lançar o pagamento." };
+      }
+
+      const id = data.id ?? createId("fin");
+      const pagoEm =
+        data.status === "PAGO"
+          ? data.pagoEm || toDateInputValue(new Date())
+          : null;
+
+      setState((current) => {
+        const nextList = data.id
+          ? current.lancamentosFinanceiros.map((l) =>
+              l.id === data.id
+                ? {
+                    ...l,
+                    tipo: data.tipo,
+                    categoria: data.categoria,
+                    descricao: data.descricao.trim(),
+                    valorCentavos: Math.round(data.valorCentavos),
+                    vencimento: data.vencimento,
+                    pagoEm,
+                    status: data.status,
+                    metodo: data.metodo,
+                    recorrente: data.recorrente,
+                    observacoes: data.observacoes.trim(),
+                  }
+                : l,
+            )
+          : [
+              {
+                id,
+                tipo: data.tipo,
+                categoria: data.categoria,
+                descricao: data.descricao.trim(),
+                valorCentavos: Math.round(data.valorCentavos),
+                vencimento: data.vencimento,
+                pagoEm,
+                status: data.status,
+                metodo: data.metodo,
+                recorrente: data.recorrente,
+                observacoes: data.observacoes.trim(),
+                createdAt: new Date().toISOString(),
+              },
+              ...current.lancamentosFinanceiros,
+            ];
+
+        const nextCaixas =
+          !data.id && data.lancarNoCaixa && data.status === "PAGO" && aberto
+            ? current.caixas.map((c) =>
+                c.id === aberto.id
+                  ? {
+                      ...c,
+                      movimentacoes: [
+                        ...c.movimentacoes,
+                        {
+                          id: createId("mov"),
+                          tipo: (data.tipo === "RECEITA" ? "IN" : "OUT") as "IN" | "OUT",
+                          valorCentavos: Math.round(data.valorCentavos),
+                          metodo: data.metodo,
+                          descricao: `${data.tipo === "RECEITA" ? "Receita" : "Despesa"}: ${data.descricao.trim()}`,
+                          createdAt: new Date().toISOString(),
+                        },
+                      ],
+                    }
+                  : c,
+              )
+            : current.caixas;
+
+        return {
+          ...current,
+          lancamentosFinanceiros: nextList,
+          caixas: nextCaixas,
+        };
+      });
+
+      return { ok: true, id };
+    },
+
+    marcarLancamentoPago(id, metodo, lancarNoCaixa = false) {
+      const prev = stateRef.current;
+      const item = prev.lancamentosFinanceiros.find((l) => l.id === id);
+      if (!item) return { ok: false, reason: "Lançamento não encontrado." };
+      if (item.status === "PAGO") {
+        return { ok: false, reason: "Este lançamento já está pago." };
+      }
+
+      const aberto = prev.caixas.find((c) => !c.fechadoEm);
+      if (lancarNoCaixa && !aberto) {
+        return { ok: false, reason: "Abra o caixa para registrar no movimento do dia." };
+      }
+
+      const hoje = toDateInputValue(new Date());
+      setState((current) => ({
+        ...current,
+        lancamentosFinanceiros: current.lancamentosFinanceiros.map((l) =>
+          l.id === id
+            ? { ...l, status: "PAGO", pagoEm: hoje, metodo }
+            : l,
+        ),
+        caixas:
+          lancarNoCaixa && aberto
+            ? current.caixas.map((c) =>
+                c.id === aberto.id
+                  ? {
+                      ...c,
+                      movimentacoes: [
+                        ...c.movimentacoes,
+                        {
+                          id: createId("mov"),
+                          tipo: (item.tipo === "RECEITA" ? "IN" : "OUT") as "IN" | "OUT",
+                          valorCentavos: item.valorCentavos,
+                          metodo,
+                          descricao: `${item.tipo === "RECEITA" ? "Receita" : "Despesa"}: ${item.descricao}`,
+                          createdAt: new Date().toISOString(),
+                        },
+                      ],
+                    }
+                  : c,
+              )
+            : current.caixas,
+      }));
+      return { ok: true };
+    },
+
+    reabrirLancamentoFinanceiro(id) {
+      const item = stateRef.current.lancamentosFinanceiros.find((l) => l.id === id);
+      if (!item) return { ok: false, reason: "Lançamento não encontrado." };
+      setState((prev) => ({
+        ...prev,
+        lancamentosFinanceiros: prev.lancamentosFinanceiros.map((l) =>
+          l.id === id ? { ...l, status: "PENDENTE", pagoEm: null } : l,
+        ),
+      }));
+      return { ok: true };
+    },
+
+    deleteLancamentoFinanceiro(id) {
+      const exists = stateRef.current.lancamentosFinanceiros.some((l) => l.id === id);
+      if (!exists) return { ok: false, reason: "Lançamento não encontrado." };
+      setState((prev) => ({
+        ...prev,
+        lancamentosFinanceiros: prev.lancamentosFinanceiros.filter((l) => l.id !== id),
+      }));
+      return { ok: true };
+    },
+
+    duplicarLancamentoProximoMes(id) {
+      const item = stateRef.current.lancamentosFinanceiros.find((l) => l.id === id);
+      if (!item) return { ok: false, reason: "Lançamento não encontrado." };
+      const d = new Date(`${item.vencimento}T12:00:00`);
+      d.setMonth(d.getMonth() + 1);
+      const nextId = createId("fin");
+      const clone: LancamentoFinanceiro = {
+        ...item,
+        id: nextId,
+        vencimento: toDateInputValue(d),
+        pagoEm: null,
+        status: "PENDENTE",
+        createdAt: new Date().toISOString(),
+      };
+      setState((prev) => ({
+        ...prev,
+        lancamentosFinanceiros: [clone, ...prev.lancamentosFinanceiros],
+      }));
+      return { ok: true, id: nextId };
     },
   };
 

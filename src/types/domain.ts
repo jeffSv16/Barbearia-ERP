@@ -113,6 +113,41 @@ export type AcertoComissao = {
   ajusteIds: string[];
 };
 
+export type LancamentoTipo = "RECEITA" | "DESPESA";
+
+export type LancamentoStatus = "PAGO" | "PENDENTE";
+
+export type CategoriaFinanceira =
+  | "servicos"
+  | "produtos"
+  | "planos"
+  | "outros_receita"
+  | "aluguel"
+  | "energia_agua"
+  | "internet"
+  | "insumos"
+  | "comissoes"
+  | "salarios"
+  | "marketing"
+  | "manutencao"
+  | "impostos"
+  | "outros_despesa";
+
+export type LancamentoFinanceiro = {
+  id: string;
+  tipo: LancamentoTipo;
+  categoria: CategoriaFinanceira;
+  descricao: string;
+  valorCentavos: number;
+  vencimento: string;
+  pagoEm: string | null;
+  status: LancamentoStatus;
+  metodo: PaymentMethod;
+  recorrente: boolean;
+  observacoes: string;
+  createdAt: string;
+};
+
 export type ErpState = {
   profissionais: Profissional[];
   servicos: Servico[];
@@ -121,6 +156,7 @@ export type ErpState = {
   caixas: Caixa[];
   ajustesComissao: AjusteComissao[];
   acertosComissao: AcertoComissao[];
+  lancamentosFinanceiros: LancamentoFinanceiro[];
 };
 
 export const STATUS_LABEL: Record<AppointmentStatus, string> = {
@@ -148,3 +184,40 @@ export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   cartao: "Cartão",
   outro: "Outro",
 };
+
+export const CATEGORIA_FINANCEIRA_LABEL: Record<CategoriaFinanceira, string> = {
+  servicos: "Serviços extras",
+  produtos: "Venda de produtos",
+  planos: "Clube / Planos",
+  outros_receita: "Outras receitas",
+  aluguel: "Aluguel / Ponto",
+  energia_agua: "Energia e água",
+  internet: "Internet / Telefone",
+  insumos: "Produtos e insumos",
+  comissoes: "Comissões",
+  salarios: "Salários / Pró-labore",
+  marketing: "Marketing / Anúncios",
+  manutencao: "Manutenção / Equipamentos",
+  impostos: "Impostos / Taxas",
+  outros_despesa: "Outras despesas",
+};
+
+export const CATEGORIAS_RECEITA: CategoriaFinanceira[] = [
+  "produtos",
+  "planos",
+  "servicos",
+  "outros_receita",
+];
+
+export const CATEGORIAS_DESPESA: CategoriaFinanceira[] = [
+  "aluguel",
+  "energia_agua",
+  "internet",
+  "insumos",
+  "comissoes",
+  "salarios",
+  "marketing",
+  "manutencao",
+  "impostos",
+  "outros_despesa",
+];

@@ -6,6 +6,7 @@ import {
   Scissors,
   UserRound,
   Wallet,
+  CreditCard,
   Percent,
   BarChart3,
 } from "lucide-react";
@@ -82,6 +83,13 @@ export const navigation: NavGroup[] = [
         path: "/caixa",
         icon: Wallet,
         description: "Abertura, lançamentos e fechamento",
+      },
+      {
+        id: "financeiro",
+        label: "Financeiro",
+        path: "/financeiro",
+        icon: CreditCard,
+        description: "Receitas, despesas e contas",
       },
       {
         id: "comissoes",
