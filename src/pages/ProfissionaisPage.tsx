@@ -23,6 +23,7 @@ export function ProfissionaisPage() {
     especialidade: "",
     cor: COLORS[0],
     ativo: true,
+    comissaoPadraoPct: "50",
   });
 
   const hoje = toDateInputValue(new Date());
@@ -34,6 +35,7 @@ export function ProfissionaisPage() {
       especialidade: "",
       cor: COLORS[state.profissionais.length % COLORS.length],
       ativo: true,
+      comissaoPadraoPct: "50",
     });
     setOpen(true);
   }
@@ -46,6 +48,7 @@ export function ProfissionaisPage() {
       especialidade: form.especialidade,
       cor: form.cor,
       ativo: form.ativo,
+      comissaoPadraoPct: Number.parseFloat(form.comissaoPadraoPct) || 50,
     });
     if (!result.ok) {
       setFormError(result.reason);
@@ -93,7 +96,8 @@ export function ProfissionaisPage() {
                   <div>
                     <h3 className="font-semibold">{p.nome}</h3>
                     <p className="text-sm text-[var(--text-muted)]">
-                      {p.especialidade || "Sem especialidade"}
+                      {p.especialidade || "Sem especialidade"} · Comissão{" "}
+                      {p.comissaoPadraoPct}%
                     </p>
                   </div>
                   <Badge tone={p.ativo ? "success" : "neutral"}>
@@ -130,6 +134,7 @@ export function ProfissionaisPage() {
                         especialidade: p.especialidade,
                         cor: p.cor,
                         ativo: p.ativo,
+                        comissaoPadraoPct: String(p.comissaoPadraoPct ?? 50),
                       });
                       setOpen(true);
                     }}
@@ -184,6 +189,17 @@ export function ProfissionaisPage() {
                 setForm({ ...form, especialidade: e.target.value })
               }
               placeholder="Fade, barba, kids..."
+            />
+          </Field>
+          <Field label="Comissão padrão (%)">
+            <TextInput
+              type="number"
+              min={0}
+              max={100}
+              value={form.comissaoPadraoPct}
+              onChange={(e) =>
+                setForm({ ...form, comissaoPadraoPct: e.target.value })
+              }
             />
           </Field>
           <Field label="Cor na agenda">

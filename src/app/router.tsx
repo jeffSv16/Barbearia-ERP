@@ -6,6 +6,8 @@ import { ClientesPage } from "@/pages/ClientesPage";
 import { ProfissionaisPage } from "@/pages/ProfissionaisPage";
 import { ServicosPage } from "@/pages/ServicosPage";
 import { CaixaPage } from "@/pages/CaixaPage";
+import { ComissoesPage } from "@/pages/ComissoesPage";
+import { RelatoriosPage } from "@/pages/RelatoriosPage";
 
 export function AppRouter() {
   return (
@@ -17,6 +19,8 @@ export function AppRouter() {
         <Route path="profissionais" element={<ProfissionaisPage />} />
         <Route path="servicos" element={<ServicosPage />} />
         <Route path="caixa" element={<CaixaPage />} />
+        <Route path="comissoes" element={<ComissoesPage />} />
+        <Route path="relatorios" element={<RelatoriosPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

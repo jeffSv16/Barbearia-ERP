@@ -9,13 +9,23 @@ import {
 import { createSeedState } from "@/data/seed";
 import { createId } from "@/lib/id";
 import { addMinutes } from "@/lib/dates";
+import {
+  calcularComissaoValor,
+  getComissaoAgendamento,
+  getValorAgendamento,
+} from "@/lib/commissions";
 import type {
+  AcertoComissao,
   Agendamento,
+  AjusteComissao,
+  AjusteComissaoTipo,
   AppointmentStatus,
   Caixa,
   Cliente,
+  ComissaoRegra,
   ErpState,
   Movimentacao,
+  PaymentMethod,
   Profissional,
   Servico,
 } from "@/types/domain";
@@ -29,7 +39,17 @@ export type StoreResult =
 type ErpStore = {
   state: ErpState;
   resetDemo: () => void;
-  upsertProfissional: (data: Omit<Profissional, "id"> & { id?: string }) => StoreResult;
+  upsertProfissional: (
+    data: Omit<Profissional, "id" | "comissaoPadraoPct"> & {
+      id?: string;
+      comissaoPadraoPct?: number;
+    },
+  ) => StoreResult;
+  updateRegrasComissao: (
+    profissionalId: string,
+    comissaoPadraoPct: number,
+    comissoesPorServico: Record<string, ComissaoRegra>,
+  ) => StoreResult;
   upsertServico: (data: Omit<Servico, "id"> & { id?: string }) => StoreResult;
   upsertCliente: (data: Omit<Cliente, "id" | "createdAt"> & { id?: string }) => StoreResult;
   createAgendamento: (input: {
@@ -43,8 +63,28 @@ type ErpStore = {
   updateAgendamentoStatus: (id: string, status: AppointmentStatus) => StoreResult;
   concluirEReceber: (
     agendamentoId: string,
-    metodo: Movimentacao["metodo"],
+    metodo: PaymentMethod,
+    gorjetaCentavos?: number,
   ) => StoreResult;
+  addAjusteComissao: (input: {
+    profissionalId: string;
+    tipo: AjusteComissaoTipo;
+    valorCentavos: number;
+    descricao: string;
+    lancarNoCaixa?: boolean;
+    metodo?: PaymentMethod;
+  }) => StoreResult;
+  deleteAjusteComissao: (ajusteId: string) => StoreResult;
+  fecharAcertoComissao: (input: {
+    profissionalId: string;
+    periodoInicio: string;
+    periodoFim: string;
+    agendamentoIds: string[];
+    ajusteIds: string[];
+    metodoPagamento: PaymentMethod;
+    observacoes?: string;
+    lancarNoCaixa?: boolean;
+  }) => StoreResult;
   abrirCaixa: (aberturaCentavos: number, observacoes?: string) => StoreResult;
   fecharCaixa: () => StoreResult;
   addMovimentacao: (input: Omit<Movimentacao, "id" | "createdAt">) => StoreResult;
@@ -53,13 +93,33 @@ type ErpStore = {
 
 const ErpContext = createContext<ErpStore | null>(null);
 
+function normalizeState(raw: Partial<ErpState>): ErpState {
+  const seed = createSeedState();
+  const profissionais = (raw.profissionais ?? seed.profissionais).map((p) => ({
+    ...p,
+    comissaoPadraoPct:
+      typeof p.comissaoPadraoPct === "number" ? p.comissaoPadraoPct : 50,
+    comissoesPorServico: p.comissoesPorServico ?? {},
+  }));
+
+  return {
+    profissionais,
+    servicos: raw.servicos ?? seed.servicos,
+    clientes: raw.clientes ?? seed.clientes,
+    agendamentos: raw.agendamentos ?? seed.agendamentos,
+    caixas: raw.caixas ?? seed.caixas,
+    ajustesComissao: raw.ajustesComissao ?? [],
+    acertosComissao: raw.acertosComissao ?? [],
+  };
+}
+
 function loadState(): ErpState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createSeedState();
-    const parsed = JSON.parse(raw) as ErpState;
+    const parsed = JSON.parse(raw) as Partial<ErpState>;
     if (!parsed?.profissionais || !parsed?.agendamentos) return createSeedState();
-    return parsed;
+    return normalizeState(parsed);
   } catch {
     return createSeedState();
   }
@@ -97,6 +157,10 @@ export function ErpProvider({ children }: { children: ReactNode }) {
 
     upsertProfissional(data) {
       if (!data.nome.trim()) return { ok: false, reason: "Informe o nome do profissional." };
+      const pct =
+        typeof data.comissaoPadraoPct === "number"
+          ? Math.min(100, Math.max(0, data.comissaoPadraoPct))
+          : 50;
       const id = data.id ?? createId("pro");
       setState((prev) => {
         if (data.id) {
@@ -110,6 +174,12 @@ export function ErpProvider({ children }: { children: ReactNode }) {
                     especialidade: data.especialidade.trim(),
                     ativo: data.ativo,
                     cor: data.cor,
+                    comissaoPadraoPct:
+                      typeof data.comissaoPadraoPct === "number"
+                        ? pct
+                        : p.comissaoPadraoPct,
+                    comissoesPorServico:
+                      data.comissoesPorServico ?? p.comissoesPorServico ?? {},
                   }
                 : p,
             ),
@@ -125,11 +195,32 @@ export function ErpProvider({ children }: { children: ReactNode }) {
               especialidade: data.especialidade.trim(),
               ativo: data.ativo,
               cor: data.cor,
+              comissaoPadraoPct: pct,
+              comissoesPorServico: data.comissoesPorServico ?? {},
             },
           ],
         };
       });
       return { ok: true, id };
+    },
+
+    updateRegrasComissao(profissionalId, comissaoPadraoPct, comissoesPorServico) {
+      if (comissaoPadraoPct < 0 || comissaoPadraoPct > 100) {
+        return { ok: false, reason: "Percentual padrão deve ficar entre 0% e 100%." };
+      }
+      setState((prev) => ({
+        ...prev,
+        profissionais: prev.profissionais.map((p) =>
+          p.id === profissionalId
+            ? {
+                ...p,
+                comissaoPadraoPct,
+                comissoesPorServico,
+              }
+            : p,
+        ),
+      }));
+      return { ok: true };
     },
 
     upsertServico(data) {
@@ -285,7 +376,7 @@ export function ErpProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     },
 
-    concluirEReceber(agendamentoId, metodo) {
+    concluirEReceber(agendamentoId, metodo, gorjetaCentavos = 0) {
       const prev = stateRef.current;
       const aberto = prev.caixas.find((c) => !c.fechadoEm);
       if (!aberto) return { ok: false, reason: "Abra o caixa antes de receber." };
@@ -301,6 +392,7 @@ export function ErpProvider({ children }: { children: ReactNode }) {
 
       const servico = prev.servicos.find((s) => s.id === ag.servicoId);
       if (!servico) return { ok: false, reason: "Serviço não encontrado." };
+      const profissional = prev.profissionais.find((p) => p.id === ag.profissionalId);
       const cliente = prev.clientes.find((c) => c.id === ag.clienteId);
       const jaLancou = aberto.movimentacoes.some(
         (m) => m.agendamentoId === agendamentoId,
@@ -309,10 +401,27 @@ export function ErpProvider({ children }: { children: ReactNode }) {
         return { ok: false, reason: "Esse atendimento já entrou no caixa." };
       }
 
+      const gorjeta = Math.max(0, Math.round(gorjetaCentavos));
+      const comissaoCentavos = calcularComissaoValor(
+        profissional,
+        servico.id,
+        servico.precoCentavos,
+      );
+      const totalCaixa = servico.precoCentavos + gorjeta;
+
       setState((current) => ({
         ...current,
         agendamentos: current.agendamentos.map((a) =>
-          a.id === agendamentoId ? { ...a, status: "DONE" } : a,
+          a.id === agendamentoId
+            ? {
+                ...a,
+                status: "DONE",
+                valorCobradoCentavos: servico.precoCentavos,
+                comissaoCentavos,
+                gorjetaCentavos: gorjeta,
+                metodoPagamento: metodo,
+              }
+            : a,
         ),
         caixas: current.caixas.map((c) =>
           c.id === aberto.id
@@ -323,10 +432,11 @@ export function ErpProvider({ children }: { children: ReactNode }) {
                   {
                     id: createId("mov"),
                     tipo: "IN",
-                    valorCentavos: servico.precoCentavos,
+                    valorCentavos: totalCaixa,
                     metodo,
-                    descricao: `${servico.nome} — ${cliente?.nome ?? "cliente"}`,
+                    descricao: `${servico.nome} — ${cliente?.nome ?? "cliente"}${gorjeta > 0 ? ` (+ gorjeta)` : ""}`,
                     agendamentoId,
+                    profissionalId: ag.profissionalId,
                     createdAt: new Date().toISOString(),
                   },
                 ],
@@ -336,6 +446,196 @@ export function ErpProvider({ children }: { children: ReactNode }) {
       }));
 
       return { ok: true };
+    },
+
+    addAjusteComissao(input) {
+      const prev = stateRef.current;
+      const pro = prev.profissionais.find((p) => p.id === input.profissionalId);
+      if (!pro) return { ok: false, reason: "Escolha o profissional." };
+      if (input.valorCentavos <= 0) {
+        return { ok: false, reason: "Informe um valor maior que zero." };
+      }
+      if (!input.descricao.trim()) {
+        return { ok: false, reason: "Descreva o ajuste." };
+      }
+
+      const aberto = prev.caixas.find((c) => !c.fechadoEm);
+      if (input.lancarNoCaixa && !aberto) {
+        return { ok: false, reason: "Abra o caixa para lançar a saída." };
+      }
+
+      const ajuste: AjusteComissao = {
+        id: createId("aj"),
+        profissionalId: input.profissionalId,
+        tipo: input.tipo,
+        valorCentavos: Math.round(input.valorCentavos),
+        descricao: input.descricao.trim(),
+        data: new Date().toISOString(),
+      };
+
+      setState((current) => ({
+        ...current,
+        ajustesComissao: [ajuste, ...current.ajustesComissao],
+        caixas:
+          input.lancarNoCaixa && aberto
+            ? current.caixas.map((c) =>
+                c.id === aberto.id
+                  ? {
+                      ...c,
+                      movimentacoes: [
+                        ...c.movimentacoes,
+                        {
+                          id: createId("mov"),
+                          tipo: input.tipo === "VALE" ? "OUT" : "IN",
+                          valorCentavos: ajuste.valorCentavos,
+                          metodo: input.metodo ?? "dinheiro",
+                          descricao: `${input.tipo === "VALE" ? "Vale" : "Gorjeta"} — ${pro.nome}: ${ajuste.descricao}`,
+                          profissionalId: pro.id,
+                          createdAt: new Date().toISOString(),
+                        },
+                      ],
+                    }
+                  : c,
+              )
+            : current.caixas,
+      }));
+      return { ok: true, id: ajuste.id };
+    },
+
+    deleteAjusteComissao(ajusteId) {
+      const aj = stateRef.current.ajustesComissao.find((a) => a.id === ajusteId);
+      if (!aj) return { ok: false, reason: "Ajuste não encontrado." };
+      if (aj.acertoId) {
+        return { ok: false, reason: "Ajuste já fechado em um acerto pago." };
+      }
+      setState((prev) => ({
+        ...prev,
+        ajustesComissao: prev.ajustesComissao.filter((a) => a.id !== ajusteId),
+      }));
+      return { ok: true };
+    },
+
+    fecharAcertoComissao(input) {
+      const prev = stateRef.current;
+      const pro = prev.profissionais.find((p) => p.id === input.profissionalId);
+      if (!pro) return { ok: false, reason: "Profissional não encontrado." };
+
+      const ags = prev.agendamentos.filter(
+        (a) =>
+          input.agendamentoIds.includes(a.id) &&
+          a.profissionalId === pro.id &&
+          a.status === "DONE" &&
+          !a.acertoId,
+      );
+      const ajs = prev.ajustesComissao.filter(
+        (a) =>
+          input.ajusteIds.includes(a.id) &&
+          a.profissionalId === pro.id &&
+          !a.acertoId,
+      );
+
+      if (ags.length === 0 && ajs.length === 0) {
+        return { ok: false, reason: "Não há itens pendentes para fechar neste período." };
+      }
+
+      const aberto = prev.caixas.find((c) => !c.fechadoEm);
+      if (input.lancarNoCaixa && !aberto) {
+        return { ok: false, reason: "Abra o caixa para lançar o pagamento do acerto." };
+      }
+
+      const brutoServicosCentavos = ags.reduce(
+        (acc, a) => acc + getValorAgendamento(a, prev.servicos),
+        0,
+      );
+      const comissaoServicosCentavos = ags.reduce(
+        (acc, a) =>
+          acc + getComissaoAgendamento(a, prev.profissionais, prev.servicos),
+        0,
+      );
+      const gorjetasAtendimentos = ags.reduce(
+        (acc, a) => acc + (a.gorjetaCentavos ?? 0),
+        0,
+      );
+      const gorjetasAvulsas = ajs
+        .filter((a) => a.tipo === "GORJETA")
+        .reduce((acc, a) => acc + a.valorCentavos, 0);
+      const valesCentavos = ajs
+        .filter((a) => a.tipo === "VALE")
+        .reduce((acc, a) => acc + a.valorCentavos, 0);
+
+      const gorjetasCentavos = gorjetasAtendimentos + gorjetasAvulsas;
+      const totalLiquidoCentavos = Math.max(
+        0,
+        comissaoServicosCentavos + gorjetasCentavos - valesCentavos,
+      );
+
+      const acertoId = createId("ac");
+      const acerto: AcertoComissao = {
+        id: acertoId,
+        profissionalId: pro.id,
+        periodoInicio: input.periodoInicio,
+        periodoFim: input.periodoFim,
+        qtdAtendimentos: ags.length,
+        brutoServicosCentavos,
+        comissaoServicosCentavos,
+        gorjetasCentavos,
+        valesCentavos,
+        totalLiquidoCentavos,
+        metodoPagamento: input.metodoPagamento,
+        observacoes: input.observacoes?.trim() ?? "",
+        pagoEm: new Date().toISOString(),
+        agendamentoIds: ags.map((a) => a.id),
+        ajusteIds: ajs.map((a) => a.id),
+      };
+
+      const agSet = new Set(acerto.agendamentoIds);
+      const ajSet = new Set(acerto.ajusteIds);
+
+      setState((current) => ({
+        ...current,
+        agendamentos: current.agendamentos.map((a) =>
+          agSet.has(a.id)
+            ? {
+                ...a,
+                valorCobradoCentavos: getValorAgendamento(a, current.servicos),
+                comissaoCentavos: getComissaoAgendamento(
+                  a,
+                  current.profissionais,
+                  current.servicos,
+                ),
+                acertoId,
+              }
+            : a,
+        ),
+        ajustesComissao: current.ajustesComissao.map((a) =>
+          ajSet.has(a.id) ? { ...a, acertoId } : a,
+        ),
+        acertosComissao: [acerto, ...current.acertosComissao],
+        caixas:
+          input.lancarNoCaixa && aberto && totalLiquidoCentavos > 0
+            ? current.caixas.map((c) =>
+                c.id === aberto.id
+                  ? {
+                      ...c,
+                      movimentacoes: [
+                        ...c.movimentacoes,
+                        {
+                          id: createId("mov"),
+                          tipo: "OUT",
+                          valorCentavos: totalLiquidoCentavos,
+                          metodo: input.metodoPagamento,
+                          descricao: `Acerto comissão — ${pro.nome} (${input.periodoInicio} a ${input.periodoFim})`,
+                          profissionalId: pro.id,
+                          createdAt: new Date().toISOString(),
+                        },
+                      ],
+                    }
+                  : c,
+              )
+            : current.caixas,
+      }));
+
+      return { ok: true, id: acertoId };
     },
 
     abrirCaixa(aberturaCentavos, observacoes = "") {
@@ -393,6 +693,7 @@ export function ErpProvider({ children }: { children: ReactNode }) {
                     metodo: input.metodo,
                     descricao: input.descricao.trim(),
                     agendamentoId: input.agendamentoId,
+                    profissionalId: input.profissionalId,
                     createdAt: new Date().toISOString(),
                   },
                 ],

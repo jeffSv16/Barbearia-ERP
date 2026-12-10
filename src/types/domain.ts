@@ -7,12 +7,22 @@ export type AppointmentStatus =
 
 export type CashMovementType = "IN" | "OUT";
 
+export type PaymentMethod = "dinheiro" | "pix" | "cartao" | "outro";
+
+export type ComissaoRegra = {
+  tipo: "percent" | "fixed";
+  /** Percentual inteiro/decimal (ex: 50 = 50%) ou centavos se tipo === "fixed". */
+  valor: number;
+};
+
 export type Profissional = {
   id: string;
   nome: string;
   especialidade: string;
   ativo: boolean;
   cor: string;
+  comissaoPadraoPct: number;
+  comissoesPorServico?: Record<string, ComissaoRegra>;
 };
 
 export type Servico = {
@@ -45,15 +55,22 @@ export type Agendamento = {
   observacoes: string;
   origem: "erp" | "site" | "whatsapp";
   createdAt: string;
+  /** Snapshots gravados no momento da conclusão/recebimento. */
+  valorCobradoCentavos?: number;
+  comissaoCentavos?: number;
+  gorjetaCentavos?: number;
+  metodoPagamento?: PaymentMethod;
+  acertoId?: string;
 };
 
 export type Movimentacao = {
   id: string;
   tipo: CashMovementType;
   valorCentavos: number;
-  metodo: "dinheiro" | "pix" | "cartao" | "outro";
+  metodo: PaymentMethod;
   descricao: string;
   agendamentoId?: string;
+  profissionalId?: string;
   createdAt: string;
 };
 
@@ -66,12 +83,44 @@ export type Caixa = {
   movimentacoes: Movimentacao[];
 };
 
+export type AjusteComissaoTipo = "GORJETA" | "VALE";
+
+export type AjusteComissao = {
+  id: string;
+  profissionalId: string;
+  tipo: AjusteComissaoTipo;
+  valorCentavos: number;
+  descricao: string;
+  data: string;
+  acertoId?: string;
+};
+
+export type AcertoComissao = {
+  id: string;
+  profissionalId: string;
+  periodoInicio: string;
+  periodoFim: string;
+  qtdAtendimentos: number;
+  brutoServicosCentavos: number;
+  comissaoServicosCentavos: number;
+  gorjetasCentavos: number;
+  valesCentavos: number;
+  totalLiquidoCentavos: number;
+  metodoPagamento: PaymentMethod;
+  observacoes: string;
+  pagoEm: string;
+  agendamentoIds: string[];
+  ajusteIds: string[];
+};
+
 export type ErpState = {
   profissionais: Profissional[];
   servicos: Servico[];
   clientes: Cliente[];
   agendamentos: Agendamento[];
   caixas: Caixa[];
+  ajustesComissao: AjusteComissao[];
+  acertosComissao: AcertoComissao[];
 };
 
 export const STATUS_LABEL: Record<AppointmentStatus, string> = {
@@ -91,4 +140,11 @@ export const STATUS_TONE: Record<
   DONE: "neutral",
   CANCELED: "danger",
   NO_SHOW: "warning",
+};
+
+export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
+  pix: "PIX",
+  dinheiro: "Dinheiro",
+  cartao: "Cartão",
+  outro: "Outro",
 };

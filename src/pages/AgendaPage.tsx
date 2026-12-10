@@ -17,7 +17,7 @@ import {
   toDateInputValue,
   toTimeInputValue,
 } from "@/lib/dates";
-import { formatBRL } from "@/lib/money";
+import { formatBRL, parseBRLToCentavos } from "@/lib/money";
 import { openWhatsApp } from "@/lib/whatsapp";
 import {
   STATUS_LABEL,
@@ -48,6 +48,7 @@ export function AgendaPage() {
   const [openNew, setOpenNew] = useState(false);
   const [receiveId, setReceiveId] = useState<string | null>(null);
   const [metodo, setMetodo] = useState<Movimentacao["metodo"]>("pix");
+  const [gorjeta, setGorjeta] = useState("");
   const [formError, setFormError] = useState("");
   const [novoCliente, setNovoCliente] = useState(false);
   const [clienteRapido, setClienteRapido] = useState({ nome: "", telefone: "" });
@@ -135,14 +136,16 @@ export function AgendaPage() {
 
   function confirmarRecebimento() {
     if (!receiveId) return;
-    const result = concluirEReceber(receiveId, metodo);
+    const gorjetaCentavos = gorjeta.trim() ? parseBRLToCentavos(gorjeta) : 0;
+    const result = concluirEReceber(receiveId, metodo, gorjetaCentavos);
     if (!result.ok) {
       setFormError(result.reason);
       toast.error(result.reason);
       return;
     }
-    toast.success("Atendimento concluído e lançado no caixa.");
+    toast.success("Atendimento concluído, caixa e comissão atualizados.");
     setReceiveId(null);
+    setGorjeta("");
     setFormError("");
   }
 
@@ -501,19 +504,31 @@ export function AgendaPage() {
           </>
         }
       >
-        <Field label="Forma de pagamento">
-          <Select
-            value={metodo}
-            onChange={(e) =>
-              setMetodo(e.target.value as Movimentacao["metodo"])
-            }
+        <div className="grid gap-3">
+          <Field label="Forma de pagamento">
+            <Select
+              value={metodo}
+              onChange={(e) =>
+                setMetodo(e.target.value as Movimentacao["metodo"])
+              }
+            >
+              <option value="pix">PIX</option>
+              <option value="dinheiro">Dinheiro</option>
+              <option value="cartao">Cartão</option>
+              <option value="outro">Outro</option>
+            </Select>
+          </Field>
+          <Field
+            label="Gorjeta (R$, opcional)"
+            hint="Vai 100% para o acerto do barbeiro."
           >
-            <option value="pix">PIX</option>
-            <option value="dinheiro">Dinheiro</option>
-            <option value="cartao">Cartão</option>
-            <option value="outro">Outro</option>
-          </Select>
-        </Field>
+            <TextInput
+              value={gorjeta}
+              onChange={(e) => setGorjeta(e.target.value)}
+              placeholder="0,00"
+            />
+          </Field>
+        </div>
         {formError && (
           <p className="mt-3 text-sm text-[var(--danger)]">{formError}</p>
         )}

@@ -1,27 +1,46 @@
-import type { ErpState } from "@/types/domain";
+import type {
+  AcertoComissao,
+  Agendamento,
+  AjusteComissao,
+  ErpState,
+  PaymentMethod,
+  Profissional,
+} from "@/types/domain";
 import { addMinutes, combineDateAndTime, toDateInputValue } from "@/lib/dates";
+import { calcularComissaoValor } from "@/lib/commissions";
 
-function todayAt(hour: number, minute = 0): string {
-  const date = toDateInputValue(new Date());
+function daysAgoDate(daysAgo: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return toDateInputValue(d);
+}
+
+function dayAt(daysAgo: number, hour: number, minute = 0): string {
+  const date = daysAgoDate(daysAgo);
   const time = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
   return combineDateAndTime(date, time).toISOString();
 }
 
-function slot(hour: number, minute: number, duracaoMin: number) {
-  const inicio = todayAt(hour, minute);
+function slot(daysAgo: number, hour: number, minute: number, duracaoMin: number) {
+  const inicio = dayAt(daysAgo, hour, minute);
   const fim = addMinutes(new Date(inicio), duracaoMin).toISOString();
   return { inicio, fim };
 }
 
 export function createSeedState(): ErpState {
   const now = new Date().toISOString();
-  const profissionais = [
+
+  const profissionais: Profissional[] = [
     {
       id: "pro_caio",
       nome: "Caio Mendes",
       especialidade: "Fade e degradê",
       ativo: true,
       cor: "#2563eb",
+      comissaoPadraoPct: 50,
+      comissoesPorServico: {
+        svc_combo: { tipo: "percent" as const, valor: 55 },
+      },
     },
     {
       id: "pro_renan",
@@ -29,6 +48,10 @@ export function createSeedState(): ErpState {
       especialidade: "Barba e clássico",
       ativo: true,
       cor: "#059669",
+      comissaoPadraoPct: 50,
+      comissoesPorServico: {
+        svc_barba: { tipo: "fixed" as const, valor: 2200 },
+      },
     },
     {
       id: "pro_bia",
@@ -36,6 +59,8 @@ export function createSeedState(): ErpState {
       especialidade: "Corte feminino e kids",
       ativo: true,
       cor: "#d97706",
+      comissaoPadraoPct: 45,
+      comissoesPorServico: {},
     },
   ];
 
@@ -113,22 +138,98 @@ export function createSeedState(): ErpState {
     },
   ];
 
-  const s1 = slot(9, 0, 45);
-  const s2 = slot(10, 0, 70);
-  const s3 = slot(11, 30, 30);
-  const s4 = slot(14, 0, 45);
-  const s5 = slot(15, 30, 40);
+  function makeDone(
+    id: string,
+    daysAgo: number,
+    hour: number,
+    minute: number,
+    clienteId: string,
+    profissionalId: string,
+    servicoId: string,
+    metodoPagamento: PaymentMethod,
+    gorjetaCentavos = 0,
+    acertoId?: string,
+  ): Agendamento {
+    const svc = servicos.find((s) => s.id === servicoId)!;
+    const pro = profissionais.find((p) => p.id === profissionalId)!;
+    const s = slot(daysAgo, hour, minute, svc.duracaoMin);
+    return {
+      id,
+      clienteId,
+      profissionalId,
+      servicoId,
+      ...s,
+      status: "DONE",
+      observacoes: "",
+      origem: "erp",
+      createdAt: s.inicio,
+      valorCobradoCentavos: svc.precoCentavos,
+      comissaoCentavos: calcularComissaoValor(pro, svc.id, svc.precoCentavos),
+      gorjetaCentavos,
+      metodoPagamento,
+      acertoId,
+    };
+  }
 
-  const agendamentos = [
+  // Semana passada (já acertados para Caio no acerto ac_prev_1)
+  const donePastSettled: Agendamento[] = [
+    makeDone("ag_p1", 8, 9, 0, "cli_lucas", "pro_caio", "svc_corte", "pix", 500, "ac_prev_1"),
+    makeDone("ag_p2", 8, 11, 0, "cli_thiago", "pro_caio", "svc_combo", "cartao", 1000, "ac_prev_1"),
+    makeDone("ag_p3", 7, 15, 0, "cli_rafa", "pro_caio", "svc_corte", "pix", 0, "ac_prev_1"),
+  ];
+
+  // Últimos 5 dias (concluídos e pendentes de acerto)
+  const doneRecentPending: Agendamento[] = [
+    makeDone("ag_r1", 4, 10, 0, "cli_lucas", "pro_caio", "svc_combo", "pix", 1000),
+    makeDone("ag_r2", 4, 14, 0, "cli_pedro", "pro_renan", "svc_barba", "dinheiro", 500),
+    makeDone("ag_r3", 3, 11, 0, "cli_rafa", "pro_renan", "svc_combo", "cartao", 0),
+    makeDone("ag_r4", 3, 16, 0, "cli_thiago", "pro_caio", "svc_corte", "pix", 0),
+    makeDone("ag_r5", 2, 9, 30, "cli_lucas", "pro_bia", "svc_kids", "pix", 500),
+    makeDone("ag_r6", 2, 13, 0, "cli_pedro", "pro_renan", "svc_corte", "cartao", 0),
+    makeDone("ag_r7", 2, 17, 0, "cli_rafa", "pro_caio", "svc_combo", "pix", 1000),
+    makeDone("ag_r8", 1, 10, 0, "cli_thiago", "pro_caio", "svc_corte", "dinheiro", 0),
+    makeDone("ag_r9", 1, 15, 0, "cli_pedro", "pro_renan", "svc_barba", "pix", 0),
+    makeDone("ag_r10", 1, 18, 0, "cli_lucas", "pro_bia", "svc_corte", "cartao", 0),
+  ];
+
+  // Faltas e cancelamentos recentes para os relatórios
+  const others: Agendamento[] = [
+    {
+      id: "ag_ns1",
+      clienteId: "cli_lucas",
+      profissionalId: "pro_caio",
+      servicoId: "svc_corte",
+      ...slot(3, 18, 0, 45),
+      status: "NO_SHOW",
+      observacoes: "Não avisou.",
+      origem: "whatsapp",
+      createdAt: dayAt(4, 12, 0),
+    },
+    {
+      id: "ag_can1",
+      clienteId: "cli_pedro",
+      profissionalId: "pro_bia",
+      servicoId: "svc_kids",
+      ...slot(2, 11, 0, 40),
+      status: "CANCELED",
+      observacoes: "Remarcou pra semana que vem.",
+      origem: "site",
+      createdAt: dayAt(3, 9, 0),
+    },
+  ];
+
+  // Agenda de hoje
+  const todayList: Agendamento[] = [
+    makeDone("ag_h0", 0, 8, 30, "cli_rafa", "pro_caio", "svc_corte", "pix", 500),
     {
       id: "ag_1",
       clienteId: "cli_lucas",
       profissionalId: "pro_caio",
       servicoId: "svc_corte",
-      ...s1,
-      status: "CONFIRMED" as const,
+      ...slot(0, 9, 30, 45),
+      status: "CONFIRMED",
       observacoes: "",
-      origem: "whatsapp" as const,
+      origem: "whatsapp",
       createdAt: now,
     },
     {
@@ -136,10 +237,10 @@ export function createSeedState(): ErpState {
       clienteId: "cli_rafa",
       profissionalId: "pro_renan",
       servicoId: "svc_combo",
-      ...s2,
-      status: "SCHEDULED" as const,
+      ...slot(0, 10, 0, 70),
+      status: "SCHEDULED",
       observacoes: "Quer ver referência no celular.",
-      origem: "site" as const,
+      origem: "site",
       createdAt: now,
     },
     {
@@ -147,10 +248,10 @@ export function createSeedState(): ErpState {
       clienteId: "cli_pedro",
       profissionalId: "pro_renan",
       servicoId: "svc_barba",
-      ...s3,
-      status: "SCHEDULED" as const,
+      ...slot(0, 11, 30, 30),
+      status: "SCHEDULED",
       observacoes: "",
-      origem: "erp" as const,
+      origem: "erp",
       createdAt: now,
     },
     {
@@ -158,10 +259,10 @@ export function createSeedState(): ErpState {
       clienteId: "cli_thiago",
       profissionalId: "pro_caio",
       servicoId: "svc_corte",
-      ...s4,
-      status: "SCHEDULED" as const,
+      ...slot(0, 14, 0, 45),
+      status: "SCHEDULED",
       observacoes: "Confirmar horário às 13h.",
-      origem: "erp" as const,
+      origem: "erp",
       createdAt: now,
     },
     {
@@ -169,18 +270,64 @@ export function createSeedState(): ErpState {
       clienteId: "cli_lucas",
       profissionalId: "pro_bia",
       servicoId: "svc_kids",
-      ...s5,
-      status: "CONFIRMED" as const,
+      ...slot(0, 15, 30, 40),
+      status: "CONFIRMED",
       observacoes: "Trazer o sobrinho.",
-      origem: "whatsapp" as const,
+      origem: "whatsapp",
       createdAt: now,
+    },
+  ];
+
+  const agendamentos = [
+    ...donePastSettled,
+    ...doneRecentPending,
+    ...others,
+    ...todayList,
+  ];
+
+  const ajustesComissao: AjusteComissao[] = [
+    {
+      id: "aj_1",
+      profissionalId: "pro_caio",
+      tipo: "VALE",
+      valorCentavos: 5000,
+      descricao: "Adiantamento semanal",
+      data: dayAt(2, 12, 0),
+    },
+    {
+      id: "aj_2",
+      profissionalId: "pro_renan",
+      tipo: "GORJETA",
+      valorCentavos: 1500,
+      descricao: "Gorjeta em dinheiro no balcão",
+      data: dayAt(1, 17, 30),
+    },
+  ];
+
+  const acertosComissao: AcertoComissao[] = [
+    {
+      id: "ac_prev_1",
+      profissionalId: "pro_caio",
+      periodoInicio: daysAgoDate(10),
+      periodoFim: daysAgoDate(6),
+      qtdAtendimentos: 3,
+      brutoServicosCentavos: 21500,
+      comissaoServicosCentavos: 11225,
+      gorjetasCentavos: 1500,
+      valesCentavos: 0,
+      totalLiquidoCentavos: 12725,
+      metodoPagamento: "pix",
+      observacoes: "Fechamento semana anterior",
+      pagoEm: dayAt(6, 19, 0),
+      agendamentoIds: ["ag_p1", "ag_p2", "ag_p3"],
+      ajusteIds: [],
     },
   ];
 
   const caixas = [
     {
       id: "cx_hoje",
-      abertoEm: todayAt(8, 30),
+      abertoEm: dayAt(0, 8, 15),
       fechadoEm: null,
       aberturaCentavos: 15000,
       observacoes: "Troco do dia",
@@ -188,14 +335,24 @@ export function createSeedState(): ErpState {
         {
           id: "mov_1",
           tipo: "IN" as const,
-          valorCentavos: 6000,
+          valorCentavos: 6500,
           metodo: "pix" as const,
-          descricao: "Corte — cliente avulso (manhã)",
-          createdAt: todayAt(8, 55),
+          descricao: "Corte masculino — Rafael Souza (+ R$ 5,00 gorjeta)",
+          agendamentoId: "ag_h0",
+          profissionalId: "pro_caio",
+          createdAt: dayAt(0, 9, 15),
         },
       ],
     },
   ];
 
-  return { profissionais, servicos, clientes, agendamentos, caixas };
+  return {
+    profissionais,
+    servicos,
+    clientes,
+    agendamentos,
+    caixas,
+    ajustesComissao,
+    acertosComissao,
+  };
 }

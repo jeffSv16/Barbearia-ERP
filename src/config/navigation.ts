@@ -6,6 +6,8 @@ import {
   Scissors,
   UserRound,
   Wallet,
+  Percent,
+  BarChart3,
 } from "lucide-react";
 
 export type NavItem = {
@@ -22,7 +24,6 @@ export type NavGroup = {
   items: NavItem[];
 };
 
-/** Só o que já está pronto pra operação do dia. */
 export const navigation: NavGroup[] = [
   {
     id: "geral",
@@ -81,6 +82,26 @@ export const navigation: NavGroup[] = [
         path: "/caixa",
         icon: Wallet,
         description: "Abertura, lançamentos e fechamento",
+      },
+      {
+        id: "comissoes",
+        label: "Comissões",
+        path: "/comissoes",
+        icon: Percent,
+        description: "Regras, gorjetas, vales e acertos",
+      },
+    ],
+  },
+  {
+    id: "gestao",
+    label: "Gestão",
+    items: [
+      {
+        id: "relatorios",
+        label: "Relatórios",
+        path: "/relatorios",
+        icon: BarChart3,
+        description: "Faturamento, ocupação e rankings",
       },
     ],
   },
