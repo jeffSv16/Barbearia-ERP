@@ -7,6 +7,8 @@ import {
   UserRound,
   Wallet,
   CreditCard,
+  TrendingUp,
+  TrendingDown,
   Percent,
   BarChart3,
 } from "lucide-react";
@@ -86,10 +88,24 @@ export const navigation: NavGroup[] = [
       },
       {
         id: "financeiro",
-        label: "Financeiro",
+        label: "Dashboard Financeiro",
         path: "/financeiro",
         icon: CreditCard,
-        description: "Receitas, despesas e contas",
+        description: "Visão geral e resultado líquido",
+      },
+      {
+        id: "receitas",
+        label: "Receitas",
+        path: "/receitas",
+        icon: TrendingUp,
+        description: "Entradas e contas a receber",
+      },
+      {
+        id: "despesas",
+        label: "Despesas",
+        path: "/despesas",
+        icon: TrendingDown,
+        description: "Custos fixos e contas a pagar",
       },
       {
         id: "comissoes",
