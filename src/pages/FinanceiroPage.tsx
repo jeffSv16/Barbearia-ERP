@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { FinanceiroNav } from "@/components/financeiro/FinanceiroNav";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -137,8 +138,9 @@ export function FinanceiroPage() {
 
   return (
     <div>
+      <FinanceiroNav />
       <PageHeader
-        title="Dashboard Financeiro"
+        title="Visão geral financeira"
         description="Visão geral do resultado da barbearia. Gerencie entradas em Receitas e contas em Despesas."
         actions={
           <>

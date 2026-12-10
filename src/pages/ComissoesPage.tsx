@@ -8,6 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { FinanceiroNav } from "@/components/financeiro/FinanceiroNav";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -325,6 +326,7 @@ export function ComissoesPage() {
 
   return (
     <div>
+      <FinanceiroNav />
       <PageHeader
         title="Comissões"
         description="Cálculo automático por barbeiro e serviço, gorjetas, vales e fechamento travado sem planilha."

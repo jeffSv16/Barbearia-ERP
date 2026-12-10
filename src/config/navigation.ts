@@ -80,18 +80,18 @@ export const navigation: NavGroup[] = [
     label: "Financeiro",
     items: [
       {
+        id: "financeiro",
+        label: "Visão geral",
+        path: "/financeiro",
+        icon: CreditCard,
+        description: "Dashboard financeiro e resultado líquido",
+      },
+      {
         id: "caixa",
         label: "Caixa",
         path: "/caixa",
         icon: Wallet,
         description: "Abertura, lançamentos e fechamento",
-      },
-      {
-        id: "financeiro",
-        label: "Dashboard Financeiro",
-        path: "/financeiro",
-        icon: CreditCard,
-        description: "Visão geral e resultado líquido",
       },
       {
         id: "receitas",

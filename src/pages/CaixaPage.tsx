@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { FinanceiroNav } from "@/components/financeiro/FinanceiroNav";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -86,6 +87,7 @@ export function CaixaPage() {
 
   return (
     <div>
+      <FinanceiroNav />
       <PageHeader
         title="Caixa"
         description="Dinheiro do dia sem mistério: abrir, lançar, fechar."
