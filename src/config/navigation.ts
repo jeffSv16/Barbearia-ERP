@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   CalendarDays,
   Users,
+  UserX,
   Scissors,
   UserRound,
   Wallet,
@@ -58,6 +59,13 @@ export const navigation: NavGroup[] = [
         path: "/clientes",
         icon: Users,
         description: "Ficha e WhatsApp",
+      },
+      {
+        id: "recuperacao",
+        label: "Quem sumiu",
+        path: "/recuperacao",
+        icon: UserX,
+        description: "Clientes sem voltar e recompra",
       },
       {
         id: "profissionais",

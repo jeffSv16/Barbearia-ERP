@@ -42,6 +42,10 @@ export type Cliente = {
   observacoes: string;
   preferencias: string;
   createdAt: string;
+  /** Cliente pediu para não receber convite de retorno. */
+  optOutRecuperacao?: boolean;
+  /** Última vez que a barbearia chamou esse cliente de volta. */
+  ultimoContatoRecuperacao?: string | null;
 };
 
 export type Agendamento = {

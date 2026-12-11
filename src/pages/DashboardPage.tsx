@@ -112,6 +112,7 @@ export function DashboardPage() {
             {[
               { to: "/agenda", label: "Marcar / confirmar horário", hint: "Operação" },
               { to: "/clientes", label: "Ficha e WhatsApp", hint: "Clientes" },
+              { to: "/recuperacao", label: "Chamar quem sumiu", hint: "Recompra" },
               { to: "/caixa", label: caixaAberto ? "Ver caixa aberto" : "Abrir caixa", hint: "Dinheiro" },
               { to: "/profissionais", label: "Equipe do dia", hint: "Cadeiras" },
             ].map((item) => (

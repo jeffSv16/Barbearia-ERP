@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { MessageCircle, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
@@ -89,10 +90,17 @@ export function ClientesPage() {
         title="Clientes"
         description="Ficha viva: telefone, preferência de corte e o que o barbeiro precisa lembrar."
         actions={
-          <Button type="button" onClick={openCreate}>
-            <Plus size={16} />
-            Novo cliente
-          </Button>
+          <>
+            <Link to="/recuperacao">
+              <Button type="button" variant="secondary">
+                Quem sumiu
+              </Button>
+            </Link>
+            <Button type="button" onClick={openCreate}>
+              <Plus size={16} />
+              Novo cliente
+            </Button>
+          </>
         }
       />
 

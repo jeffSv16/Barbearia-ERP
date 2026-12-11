@@ -137,6 +137,50 @@ export function createSeedState(): ErpState {
       preferencias: "Fade alto, top texturizado.",
       createdAt: now,
     },
+    {
+      id: "cli_marcos",
+      nome: "Marcos Vieira",
+      telefone: "11943210987",
+      aniversario: "19/01",
+      observacoes: "Sumiu depois do último fade.",
+      preferencias: "Fade baixo, risco na lateral.",
+      createdAt: now,
+      optOutRecuperacao: false,
+      ultimoContatoRecuperacao: null,
+    },
+    {
+      id: "cli_andre",
+      nome: "André Pires",
+      telefone: "11932109876",
+      aniversario: "",
+      observacoes: "Já foi chamado essa semana.",
+      preferencias: "Barba fechada.",
+      createdAt: now,
+      optOutRecuperacao: false,
+      ultimoContatoRecuperacao: dayAt(2, 11, 0),
+    },
+    {
+      id: "cli_diego",
+      nome: "Diego Martins",
+      telefone: "11921098765",
+      aniversario: "02/09",
+      observacoes: "Pediu para não mandar mensagem.",
+      preferencias: "Corte social.",
+      createdAt: now,
+      optOutRecuperacao: true,
+      ultimoContatoRecuperacao: null,
+    },
+    {
+      id: "cli_bruno",
+      nome: "Bruno Carvalho",
+      telefone: "11910987654",
+      aniversario: "",
+      observacoes: "Já remarcou.",
+      preferencias: "Corte kids no filho, o dele é social.",
+      createdAt: now,
+      optOutRecuperacao: false,
+      ultimoContatoRecuperacao: null,
+    },
   ];
 
   function makeDone(
@@ -279,11 +323,30 @@ export function createSeedState(): ErpState {
     },
   ];
 
+  const ausentes: Agendamento[] = [
+    makeDone("ag_aus_1", 48, 16, 0, "cli_marcos", "pro_caio", "svc_corte", "pix"),
+    makeDone("ag_aus_2", 75, 11, 0, "cli_andre", "pro_renan", "svc_barba", "dinheiro"),
+    makeDone("ag_aus_3", 110, 18, 0, "cli_diego", "pro_caio", "svc_combo", "cartao"),
+    makeDone("ag_aus_4", 40, 10, 0, "cli_bruno", "pro_bia", "svc_kids", "pix"),
+    {
+      id: "ag_aus_5",
+      clienteId: "cli_bruno",
+      profissionalId: "pro_caio",
+      servicoId: "svc_corte",
+      ...slot(-1, 17, 0, 45),
+      status: "SCHEDULED",
+      observacoes: "Voltou a marcar.",
+      origem: "whatsapp",
+      createdAt: now,
+    },
+  ];
+
   const agendamentos = [
     ...donePastSettled,
     ...doneRecentPending,
     ...others,
     ...todayList,
+    ...ausentes,
   ];
 
   const ajustesComissao: AjusteComissao[] = [

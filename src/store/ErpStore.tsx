@@ -53,6 +53,9 @@ type ErpStore = {
   ) => StoreResult;
   upsertServico: (data: Omit<Servico, "id"> & { id?: string }) => StoreResult;
   upsertCliente: (data: Omit<Cliente, "id" | "createdAt"> & { id?: string }) => StoreResult;
+  registrarContatoRecuperacao: (clienteId: string) => StoreResult;
+  desfazerContatoRecuperacao: (clienteId: string) => StoreResult;
+  setOptOutRecuperacao: (clienteId: string, optOut: boolean) => StoreResult;
   createAgendamento: (input: {
     clienteId: string;
     profissionalId: string;
@@ -121,7 +124,11 @@ function normalizeState(raw: Partial<ErpState>): ErpState {
   return {
     profissionais,
     servicos: raw.servicos ?? seed.servicos,
-    clientes: raw.clientes ?? seed.clientes,
+    clientes: (raw.clientes ?? seed.clientes).map((c) => ({
+      ...c,
+      optOutRecuperacao: Boolean(c.optOutRecuperacao),
+      ultimoContatoRecuperacao: c.ultimoContatoRecuperacao ?? null,
+    })),
     agendamentos: raw.agendamentos ?? seed.agendamentos,
     caixas: raw.caixas ?? seed.caixas,
     ajustesComissao: raw.ajustesComissao ?? [],
@@ -332,6 +339,46 @@ export function ErpProvider({ children }: { children: ReactNode }) {
         };
       });
       return { ok: true, id };
+    },
+
+    registrarContatoRecuperacao(clienteId) {
+      const cliente = stateRef.current.clientes.find((c) => c.id === clienteId);
+      if (!cliente) return { ok: false, reason: "Cliente não encontrado." };
+      if (cliente.optOutRecuperacao) {
+        return { ok: false, reason: "Esse cliente pediu para não receber contato." };
+      }
+      const agora = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        clientes: prev.clientes.map((c) =>
+          c.id === clienteId ? { ...c, ultimoContatoRecuperacao: agora } : c,
+        ),
+      }));
+      return { ok: true };
+    },
+
+    desfazerContatoRecuperacao(clienteId) {
+      const cliente = stateRef.current.clientes.find((c) => c.id === clienteId);
+      if (!cliente) return { ok: false, reason: "Cliente não encontrado." };
+      setState((prev) => ({
+        ...prev,
+        clientes: prev.clientes.map((c) =>
+          c.id === clienteId ? { ...c, ultimoContatoRecuperacao: null } : c,
+        ),
+      }));
+      return { ok: true };
+    },
+
+    setOptOutRecuperacao(clienteId, optOut) {
+      const cliente = stateRef.current.clientes.find((c) => c.id === clienteId);
+      if (!cliente) return { ok: false, reason: "Cliente não encontrado." };
+      setState((prev) => ({
+        ...prev,
+        clientes: prev.clientes.map((c) =>
+          c.id === clienteId ? { ...c, optOutRecuperacao: optOut } : c,
+        ),
+      }));
+      return { ok: true };
     },
 
     createAgendamento(input) {

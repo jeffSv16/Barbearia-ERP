@@ -3,6 +3,7 @@ import { AdminLayout } from "@/layouts/AdminLayout";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { AgendaPage } from "@/pages/AgendaPage";
 import { ClientesPage } from "@/pages/ClientesPage";
+import { RecuperacaoPage } from "@/pages/RecuperacaoPage";
 import { ProfissionaisPage } from "@/pages/ProfissionaisPage";
 import { ServicosPage } from "@/pages/ServicosPage";
 import { CaixaPage } from "@/pages/CaixaPage";
@@ -19,6 +20,7 @@ export function AppRouter() {
         <Route index element={<DashboardPage />} />
         <Route path="agenda" element={<AgendaPage />} />
         <Route path="clientes" element={<ClientesPage />} />
+        <Route path="recuperacao" element={<RecuperacaoPage />} />
         <Route path="profissionais" element={<ProfissionaisPage />} />
         <Route path="servicos" element={<ServicosPage />} />
         <Route path="caixa" element={<CaixaPage />} />
