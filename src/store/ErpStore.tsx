@@ -24,6 +24,7 @@ import type {
   Cliente,
   ComissaoRegra,
   ErpState,
+  Espera,
   LancamentoFinanceiro,
   Movimentacao,
   PaymentMethod,
@@ -107,6 +108,20 @@ type ErpStore = {
   reabrirLancamentoFinanceiro: (id: string) => StoreResult;
   deleteLancamentoFinanceiro: (id: string) => StoreResult;
   duplicarLancamentoProximoMes: (id: string) => StoreResult;
+  entrarNaFila: (input: {
+    clienteId: string;
+    servicoId: string;
+    profissionalId: string | null;
+    dia: string;
+    observacoes?: string;
+  }) => StoreResult;
+  chamarDaFila: (esperaId: string) => StoreResult;
+  desistirDaFila: (esperaId: string) => StoreResult;
+  encaixarDaFila: (
+    esperaId: string,
+    profissionalId: string,
+    inicio: string,
+  ) => StoreResult;
   caixaAberto: Caixa | null;
 };
 
@@ -135,6 +150,16 @@ function normalizeState(raw: Partial<ErpState>): ErpState {
     acertosComissao: raw.acertosComissao ?? [],
     lancamentosFinanceiros:
       raw.lancamentosFinanceiros ?? seed.lancamentosFinanceiros,
+    filaEspera: (raw.filaEspera ?? seed.filaEspera)
+      .filter((item) =>
+        (raw.clientes ?? seed.clientes).some((c) => c.id === item.clienteId),
+      )
+      .map((item) => ({
+        ...item,
+        profissionalId: item.profissionalId ?? null,
+        observacoes: item.observacoes ?? "",
+        chamadoEm: item.chamadoEm ?? null,
+      })),
   };
 }
 
@@ -163,6 +188,12 @@ export function ErpProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ErpState>(() => loadState());
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  function commit(recipe: (prev: ErpState) => ErpState) {
+    const next = recipe(stateRef.current);
+    stateRef.current = next;
+    setState(next);
+  }
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -304,7 +335,7 @@ export function ErpProvider({ children }: { children: ReactNode }) {
       }
 
       const id = data.id ?? createId("cli");
-      setState((current) => {
+      commit((current) => {
         if (data.id) {
           return {
             ...current,
@@ -422,11 +453,156 @@ export function ErpProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
       };
 
-      setState((current) => ({
+      commit((current) => ({
         ...current,
         agendamentos: [...current.agendamentos, agendamento],
       }));
+      return { ok: true, id: agendamento.id };
+    },
+
+    entrarNaFila(input) {
+      const prev = stateRef.current;
+      const cliente = prev.clientes.find((c) => c.id === input.clienteId);
+      const servico = prev.servicos.find((s) => s.id === input.servicoId);
+      if (!cliente) return { ok: false, reason: "Escolha o cliente." };
+      if (!servico?.ativo) return { ok: false, reason: "Escolha um serviço ativo." };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(input.dia)) {
+        return { ok: false, reason: "Dia da fila inválido." };
+      }
+      if (input.profissionalId) {
+        const profissional = prev.profissionais.find((p) => p.id === input.profissionalId);
+        if (!profissional?.ativo) {
+          return { ok: false, reason: "Escolha um barbeiro ativo." };
+        }
+      }
+      const jaNaFila = prev.filaEspera.some(
+        (item) =>
+          item.clienteId === input.clienteId &&
+          item.dia === input.dia &&
+          (item.status === "ESPERANDO" || item.status === "CHAMADO"),
+      );
+      if (jaNaFila) {
+        return { ok: false, reason: "Esse cliente já está na fila desse dia." };
+      }
+
+      const id = createId("esp");
+      const espera: Espera = {
+        id,
+        clienteId: input.clienteId,
+        servicoId: input.servicoId,
+        profissionalId: input.profissionalId,
+        dia: input.dia,
+        chegadaEm: new Date().toISOString(),
+        status: "ESPERANDO",
+        observacoes: input.observacoes?.trim() ?? "",
+        chamadoEm: null,
+      };
+      commit((current) => ({
+        ...current,
+        filaEspera: [...current.filaEspera, espera],
+      }));
+      return { ok: true, id };
+    },
+
+    chamarDaFila(esperaId) {
+      const espera = stateRef.current.filaEspera.find((item) => item.id === esperaId);
+      if (!espera) return { ok: false, reason: "Essa espera não está na fila." };
+      if (espera.status === "ENCAIXADO" || espera.status === "DESISTIU") {
+        return { ok: false, reason: "Essa espera já saiu da fila." };
+      }
+      setState((current) => ({
+        ...current,
+        filaEspera: current.filaEspera.map((item) =>
+          item.id === esperaId
+            ? { ...item, status: "CHAMADO", chamadoEm: new Date().toISOString() }
+            : item,
+        ),
+      }));
       return { ok: true };
+    },
+
+    desistirDaFila(esperaId) {
+      const espera = stateRef.current.filaEspera.find((item) => item.id === esperaId);
+      if (!espera) return { ok: false, reason: "Essa espera não está na fila." };
+      if (espera.status === "ENCAIXADO") {
+        return { ok: false, reason: "Esse cliente já foi encaixado na agenda." };
+      }
+      if (espera.status === "DESISTIU") {
+        return { ok: false, reason: "Essa desistência já foi registrada." };
+      }
+      setState((current) => ({
+        ...current,
+        filaEspera: current.filaEspera.map((item) =>
+          item.id === esperaId ? { ...item, status: "DESISTIU" } : item,
+        ),
+      }));
+      return { ok: true };
+    },
+
+    encaixarDaFila(esperaId, profissionalId, inicioIso) {
+      const prev = stateRef.current;
+      const espera = prev.filaEspera.find((item) => item.id === esperaId);
+      if (!espera) return { ok: false, reason: "Essa espera não está na fila." };
+      if (espera.status === "ENCAIXADO") {
+        return { ok: false, reason: "Esse cliente já foi encaixado." };
+      }
+      if (espera.status === "DESISTIU") {
+        return { ok: false, reason: "Esse cliente desistiu da espera." };
+      }
+
+      const servico = prev.servicos.find((s) => s.id === espera.servicoId);
+      const profissional = prev.profissionais.find((p) => p.id === profissionalId);
+      const cliente = prev.clientes.find((c) => c.id === espera.clienteId);
+      if (!cliente) return { ok: false, reason: "Cliente não encontrado." };
+      if (!profissional?.ativo) return { ok: false, reason: "Escolha um barbeiro ativo." };
+      if (!servico?.ativo) return { ok: false, reason: "Serviço não encontrado." };
+
+      const inicio = new Date(inicioIso);
+      if (Number.isNaN(inicio.getTime())) {
+        return { ok: false, reason: "Horário inválido." };
+      }
+      const fim = addMinutes(inicio, servico.duracaoMin);
+      const conflito = prev.agendamentos.find((a) => {
+        if (a.profissionalId !== profissionalId) return false;
+        if (a.status === "CANCELED" || a.status === "NO_SHOW") return false;
+        return overlaps(inicio, fim, new Date(a.inicio), new Date(a.fim));
+      });
+      if (conflito) {
+        return {
+          ok: false,
+          reason: `${profissional.nome} já tem horário nesse intervalo.`,
+        };
+      }
+
+      const agendamentoId = createId("ag");
+      const agendamento: Agendamento = {
+        id: agendamentoId,
+        clienteId: espera.clienteId,
+        profissionalId,
+        servicoId: espera.servicoId,
+        inicio: inicio.toISOString(),
+        fim: fim.toISOString(),
+        status: "SCHEDULED",
+        observacoes: espera.observacoes.trim() || "Encaixe da fila de espera.",
+        origem: "erp",
+        createdAt: new Date().toISOString(),
+      };
+
+      setState((current) => ({
+        ...current,
+        agendamentos: [...current.agendamentos, agendamento],
+        filaEspera: current.filaEspera.map((item) =>
+          item.id === esperaId
+            ? {
+                ...item,
+                status: "ENCAIXADO",
+                profissionalId,
+                agendamentoId,
+              }
+            : item,
+        ),
+      }));
+      return { ok: true, id: agendamentoId };
     },
 
     updateAgendamentoStatus(id, status) {

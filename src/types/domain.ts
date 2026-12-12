@@ -137,6 +137,23 @@ export type CategoriaFinanceira =
   | "impostos"
   | "outros_despesa";
 
+export type EsperaStatus = "ESPERANDO" | "CHAMADO" | "ENCAIXADO" | "DESISTIU";
+
+export type Espera = {
+  id: string;
+  clienteId: string;
+  servicoId: string;
+  /** Null quando o cliente aceita qualquer barbeiro. */
+  profissionalId: string | null;
+  /** Dia da fila, YYYY-MM-DD. */
+  dia: string;
+  chegadaEm: string;
+  status: EsperaStatus;
+  observacoes: string;
+  agendamentoId?: string;
+  chamadoEm?: string | null;
+};
+
 export type LancamentoFinanceiro = {
   id: string;
   tipo: LancamentoTipo;
@@ -161,6 +178,7 @@ export type ErpState = {
   ajustesComissao: AjusteComissao[];
   acertosComissao: AcertoComissao[];
   lancamentosFinanceiros: LancamentoFinanceiro[];
+  filaEspera: Espera[];
 };
 
 export const STATUS_LABEL: Record<AppointmentStatus, string> = {

@@ -19,9 +19,15 @@ export function addMinutes(date: Date, minutes: number): Date {
   return new Date(date.getTime() + minutes * 60_000);
 }
 
+function asLocalDate(value: Date | string): Date {
+  if (value instanceof Date) return value;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return combineDateAndTime(value, "12:00");
+  return new Date(value);
+}
+
 export function sameDay(a: Date | string, b: Date | string): boolean {
-  const da = typeof a === "string" ? new Date(a) : a;
-  const db = typeof b === "string" ? new Date(b) : b;
+  const da = asLocalDate(a);
+  const db = asLocalDate(b);
   return (
     da.getFullYear() === db.getFullYear() &&
     da.getMonth() === db.getMonth() &&
@@ -30,7 +36,7 @@ export function sameDay(a: Date | string, b: Date | string): boolean {
 }
 
 export function formatDayLabel(date: string | Date): string {
-  const d = typeof date === "string" ? new Date(date) : date;
+  const d = asLocalDate(date);
   return d.toLocaleDateString("pt-BR", {
     weekday: "long",
     day: "2-digit",

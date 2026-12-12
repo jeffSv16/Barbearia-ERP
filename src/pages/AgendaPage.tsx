@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Field, Select, TextArea, TextInput } from "@/components/ui/Field";
 import { useErp } from "@/store/ErpStore";
 import { useToast } from "@/components/ui/Toast";
+import { minutosNaFila, sugerirEncaixe, textoEspera } from "@/lib/waitlist";
 import {
   combineDateAndTime,
   formatDayLabel,
@@ -164,10 +165,17 @@ export function AgendaPage() {
         title="Agenda"
         description="O dia da cadeira, sem firula. Confirme no WhatsApp, atenda e receba no caixa."
         actions={
-          <Button type="button" onClick={openCreate}>
-            <Plus size={16} />
-            Novo horário
-          </Button>
+          <>
+            <Link to="/espera">
+              <Button type="button" variant="secondary">
+                Fila de espera
+              </Button>
+            </Link>
+            <Button type="button" onClick={openCreate}>
+              <Plus size={16} />
+              Novo horário
+            </Button>
+          </>
         }
       />
 
@@ -224,6 +232,8 @@ export function AgendaPage() {
           {doDia.length === 1 ? "" : "s"}
         </p>
       </div>
+
+      <FilaDoDia dia={day} />
 
       {!caixaAberto && (
         <div className="mb-4 rounded-[var(--radius)] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -534,5 +544,68 @@ export function AgendaPage() {
         )}
       </Modal>
     </div>
+  );
+}
+
+function FilaDoDia({ dia }: { dia: string }) {
+  const { state } = useErp();
+  const fila = state.filaEspera
+    .filter(
+      (item) =>
+        item.dia === dia &&
+        (item.status === "ESPERANDO" || item.status === "CHAMADO"),
+    )
+    .sort((a, b) => +new Date(a.chegadaEm) - +new Date(b.chegadaEm));
+
+  if (fila.length === 0) return null;
+
+  return (
+    <Card
+      className="mb-4"
+      title={`Fila de espera · ${fila.length}`}
+      description="Quem chegou sem hora neste dia."
+      actions={
+        <Link to="/espera" className="text-sm font-medium underline">
+          Abrir fila
+        </Link>
+      }
+    >
+      <ul className="divide-y divide-[var(--border)]">
+        {fila.slice(0, 4).map((item, index) => {
+          const cliente = state.clientes.find((c) => c.id === item.clienteId);
+          const servico = state.servicos.find((s) => s.id === item.servicoId);
+          const sugestao = servico
+            ? sugerirEncaixe(
+                state.agendamentos,
+                state.profissionais,
+                dia,
+                servico.duracaoMin,
+                item.profissionalId,
+              )
+            : null;
+          const barbeiro = sugestao
+            ? state.profissionais.find((p) => p.id === sugestao.profissionalId)
+            : undefined;
+          return (
+            <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span>
+                <span className="font-medium">
+                  {index + 1}. {cliente?.nome ?? "Cliente"}
+                </span>
+                <span className="text-[var(--text-muted)]">
+                  {" "}
+                  · {servico?.nome} · {textoEspera(minutosNaFila(item.chegadaEm))}
+                </span>
+              </span>
+              <span className="text-[var(--text-muted)]">
+                {sugestao
+                  ? `${formatTime(sugestao.inicio.toISOString())} · ${barbeiro?.nome}`
+                  : "Sem buraco"}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }

@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard,
   CalendarDays,
+  Hourglass,
   Users,
   UserX,
   Scissors,
@@ -52,6 +53,13 @@ export const navigation: NavGroup[] = [
         path: "/agenda",
         icon: CalendarDays,
         description: "Horários e atendimentos",
+      },
+      {
+        id: "espera",
+        label: "Fila de espera",
+        path: "/espera",
+        icon: Hourglass,
+        description: "Walk-in e encaixe no próximo buraco",
       },
       {
         id: "clientes",

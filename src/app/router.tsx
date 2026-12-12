@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { AdminLayout } from "@/layouts/AdminLayout";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { AgendaPage } from "@/pages/AgendaPage";
+import { EsperaPage } from "@/pages/EsperaPage";
 import { ClientesPage } from "@/pages/ClientesPage";
 import { RecuperacaoPage } from "@/pages/RecuperacaoPage";
 import { ProfissionaisPage } from "@/pages/ProfissionaisPage";
@@ -19,6 +20,7 @@ export function AppRouter() {
       <Route element={<AdminLayout />}>
         <Route index element={<DashboardPage />} />
         <Route path="agenda" element={<AgendaPage />} />
+        <Route path="espera" element={<EsperaPage />} />
         <Route path="clientes" element={<ClientesPage />} />
         <Route path="recuperacao" element={<RecuperacaoPage />} />
         <Route path="profissionais" element={<ProfissionaisPage />} />

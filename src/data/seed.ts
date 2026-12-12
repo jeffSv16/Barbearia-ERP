@@ -2,6 +2,7 @@ import type {
   AcertoComissao,
   Agendamento,
   AjusteComissao,
+  Espera,
   ErpState,
   LancamentoFinanceiro,
   PaymentMethod,
@@ -177,6 +178,17 @@ export function createSeedState(): ErpState {
       aniversario: "",
       observacoes: "Já remarcou.",
       preferencias: "Corte kids no filho, o dele é social.",
+      createdAt: now,
+      optOutRecuperacao: false,
+      ultimoContatoRecuperacao: null,
+    },
+    {
+      id: "cli_igor",
+      nome: "Igor Santos",
+      telefone: "11999887766",
+      aniversario: "",
+      observacoes: "Chegou sem hora.",
+      preferencias: "Barba baixa.",
       createdAt: now,
       optOutRecuperacao: false,
       ultimoContatoRecuperacao: null,
@@ -553,6 +565,43 @@ export function createSeedState(): ErpState {
     },
   ];
 
+  const agoraMs = Date.now();
+  const filaEspera: Espera[] = [
+    {
+      id: "esp_1",
+      clienteId: "cli_pedro",
+      servicoId: "svc_corte",
+      profissionalId: "pro_caio",
+      dia: toDateInputValue(new Date()),
+      chegadaEm: new Date(agoraMs - 28 * 60_000).toISOString(),
+      status: "ESPERANDO",
+      observacoes: "Chegou sem hora e quer o Caio.",
+      chamadoEm: null,
+    },
+    {
+      id: "esp_2",
+      clienteId: "cli_igor",
+      servicoId: "svc_barba",
+      profissionalId: null,
+      dia: toDateInputValue(new Date()),
+      chegadaEm: new Date(agoraMs - 11 * 60_000).toISOString(),
+      status: "ESPERANDO",
+      observacoes: "Aceita qualquer barbeiro.",
+      chamadoEm: null,
+    },
+    {
+      id: "esp_3",
+      clienteId: "cli_thiago",
+      servicoId: "svc_combo",
+      profissionalId: "pro_renan",
+      dia: toDateInputValue(new Date()),
+      chegadaEm: new Date(agoraMs - 80 * 60_000).toISOString(),
+      status: "DESISTIU",
+      observacoes: "Não quis esperar.",
+      chamadoEm: null,
+    },
+  ];
+
   return {
     profissionais,
     servicos,
@@ -562,5 +611,6 @@ export function createSeedState(): ErpState {
     ajustesComissao,
     acertosComissao,
     lancamentosFinanceiros,
+    filaEspera,
   };
 }

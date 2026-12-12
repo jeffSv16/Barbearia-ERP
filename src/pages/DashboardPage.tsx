@@ -111,6 +111,7 @@ export function DashboardPage() {
           <ul className="grid gap-2 text-sm">
             {[
               { to: "/agenda", label: "Marcar / confirmar horário", hint: "Operação" },
+              { to: "/espera", label: "Encaixar quem chegou sem hora", hint: "Fila" },
               { to: "/clientes", label: "Ficha e WhatsApp", hint: "Clientes" },
               { to: "/recuperacao", label: "Chamar quem sumiu", hint: "Recompra" },
               { to: "/caixa", label: caixaAberto ? "Ver caixa aberto" : "Abrir caixa", hint: "Dinheiro" },
